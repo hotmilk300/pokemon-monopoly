@@ -1,0 +1,29 @@
+# secrets / credentials — never commit
+.env
+.env.*
+*.key
+*.pem
+credentials*
+*secret*
+
+# dependencies / build
+node_modules/
+dist/
+build/
+.cache/
+
+# local saves / runtime state
+saves/
+*.save.json
+localStorage-dump*.json
+
+# simulation outputs (keep summaries in docs/balance-log.md)
+sim/results/
+sim/*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
