@@ -304,6 +304,7 @@ export interface MangaEventSplash {
   accent: string;
   trainerPortrait?: string;
   pokemonId?: number;
+  isSkillCutIn?: boolean;
   autoCloseMs?: number;
 }
 

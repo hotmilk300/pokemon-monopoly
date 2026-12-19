@@ -66,9 +66,22 @@ import {
   MangaEventSplash as MangaEventSplashData,
   PlayerState,
   PropertyState,
+  TrainerId,
 } from './types/game';
 
 const SAVE_KEY = 'pokemon_monopoly_kanto_v4';
+
+// Dedicated distinct hand-drawn manga backdrop for EACH of the 8 trainers' Active Skills (zero shared generic art!)
+const TRAINER_SKILL_BG: Record<TrainerId, string> = {
+  ash: './assets/events/trainer_skill.jpg',
+  red: './assets/scenes/boss_gate.jpg',
+  misty: './assets/destiny/lapras_ferry.jpg',
+  rocket: './assets/events/rocket_shock.jpg',
+  cynthia: './assets/scenes/evolution_burst.jpg',
+  brock: './assets/destiny/dojo_sparring.jpg',
+  sabrina: './assets/destiny/abra_teleport.jpg',
+  lance: './assets/destiny/mewtwo_pressure.jpg',
+};
 
 function cloneState(s: GameState): GameState {
   return JSON.parse(JSON.stringify(s));
@@ -234,38 +247,80 @@ export default function App() {
     }
   }, [state?.phase, state?.modal?.type]);
 
-  // Convert all major turn outcomes into dramatic hand-drawn Manga Event Splash cards (no prose top-left text bar!)
+  // Convert turn outcomes into dedicated hand-drawn Manga Event Splash cards (supports explicit per-event art + smart scene matching!)
   const flashBanner = useCallback(
-    (msg: string) => {
+    (
+      msg: string,
+      overrides?: Partial<Omit<MangaEventSplashData, 'id' | 'badge'>>,
+    ) => {
       const clean = msg.trim();
-      let image = './assets/events/payday_coins.jpg';
-      let accent = 'linear-gradient(135deg, #f59e0b, #ea580c)';
-      if (clean.includes('中心') || clean.includes('補滿') || clean.includes('回血') || clean.includes('傷藥')) {
-        image = './assets/events/center_heal.jpg';
-        accent = 'linear-gradient(135deg, #ec4899, #f43f5e)';
-      } else if (clean.includes('收服') || clean.includes('精靈球')) {
-        image = './assets/events/catch_gotcha.jpg';
-        accent = 'linear-gradient(135deg, #ef4444, #f59e0b)';
-      } else if (clean.includes('佔領') || clean.includes('攻館') || clean.includes('升級') || clean.includes('擴建')) {
-        image = './assets/events/gym_victory.jpg';
-        accent = 'linear-gradient(135deg, #10b981, #0284c7)';
-      } else if (clean.includes('狹路相逢') || clean.includes('單挑') || clean.includes('團戰') || clean.includes('道館戰')) {
-        image = './assets/events/clash_showdown.jpg';
-        accent = 'linear-gradient(135deg, #e11d48, #f97316)';
-      } else if (clean.includes('進化') || clean.includes('特訓') || clean.includes('糖果')) {
-        image = './assets/events/evolution_candy.jpg';
-        accent = 'linear-gradient(135deg, #0ea5e9, #8b5cf6)';
-      } else if (clean.includes('發動') || clean.includes('能量')) {
-        image = './assets/events/trainer_skill.jpg';
-        accent = 'linear-gradient(135deg, #7c3aed, #2563eb)';
-      } else if (clean.includes('命運') || clean.includes('火箭隊') || clean.includes('替身娃娃')) {
-        image = './assets/events/rocket_shock.jpg';
-        accent = 'linear-gradient(135deg, #9333ea, #db2777)';
-      } else if (clean.includes('路障') || clean.includes('過路費') || clean.includes('落敗') || clean.includes('損失')) {
-        image = './assets/events/trap_toll.jpg';
-        accent = 'linear-gradient(135deg, #dc2626, #991b1b)';
+      let image = overrides?.image || './assets/events/payday_coins.jpg';
+      let accent = overrides?.accent || 'linear-gradient(135deg, #f59e0b, #ea580c)';
+      let pokemonId = overrides?.pokemonId;
+
+      if (!overrides?.image) {
+        if (clean.includes('卡比獸') || clean.includes('睡午覺') || clean.includes('休息')) {
+          image = './assets/scenes/wild_forest.jpg';
+          accent = 'linear-gradient(135deg, #0284c7, #38bdf8)';
+          pokemonId = pokemonId ?? 143;
+        } else if (clean.includes('順風') || clean.includes('再擲一次')) {
+          image = './assets/destiny/pidgeot_tailwind.jpg';
+          accent = 'linear-gradient(135deg, #10b981, #84cc16)';
+        } else if (clean.includes('樂園') || clean.includes('領養')) {
+          image = './assets/scenes/wild_forest.jpg';
+          accent = 'linear-gradient(135deg, #16a34a, #f59e0b)';
+        } else if (clean.includes('夢幻') || clean.includes('線索') || clean.includes('神殿')) {
+          image = './assets/scenes/mew_shrine.jpg';
+          accent = 'linear-gradient(135deg, #ec4899, #8b5cf6)';
+          pokemonId = pokemonId ?? 151;
+        } else if (clean.includes('石英高原') || clean.includes('魔王')) {
+          image = './assets/scenes/boss_gate.jpg';
+          accent = 'linear-gradient(135deg, #d97706, #dc2626)';
+        } else if (clean.includes('交換')) {
+          image = './assets/scenes/trade_manga.jpg';
+          accent = 'linear-gradient(135deg, #0891b2, #0284c7)';
+        } else if (clean.includes('商店') || clean.includes('補給') || clean.includes('買了')) {
+          image = './assets/scenes/shop_manga.jpg';
+          accent = 'linear-gradient(135deg, #2563eb, #0ea5e9)';
+        } else if (clean.includes('中心') || clean.includes('補滿') || clean.includes('回血') || clean.includes('傷藥')) {
+          image = './assets/events/center_heal.jpg';
+          accent = 'linear-gradient(135deg, #ec4899, #f43f5e)';
+        } else if (clean.includes('收服') || clean.includes('精靈球')) {
+          image = './assets/events/catch_gotcha.jpg';
+          accent = 'linear-gradient(135deg, #ef4444, #f59e0b)';
+        } else if (clean.includes('城鎮')) {
+          image = './assets/scenes/town_plaza.jpg';
+          accent = 'linear-gradient(135deg, #f59e0b, #0284c7)';
+        } else if (clean.includes('佔領') || clean.includes('攻館') || clean.includes('攻下') || clean.includes('升級') || clean.includes('擴建')) {
+          image = './assets/events/gym_victory.jpg';
+          accent = 'linear-gradient(135deg, #10b981, #0284c7)';
+        } else if (clean.includes('狹路相逢') || clean.includes('單挑') || clean.includes('團戰') || clean.includes('道館戰')) {
+          image = './assets/events/clash_showdown.jpg';
+          accent = 'linear-gradient(135deg, #e11d48, #f97316)';
+        } else if (clean.includes('進化') || clean.includes('特訓') || clean.includes('糖果')) {
+          image = './assets/events/evolution_candy.jpg';
+          accent = 'linear-gradient(135deg, #0ea5e9, #8b5cf6)';
+        } else if (clean.includes('發動') || clean.includes('能量')) {
+          image = './assets/events/trainer_skill.jpg';
+          accent = 'linear-gradient(135deg, #7c3aed, #2563eb)';
+        } else if (clean.includes('火箭隊') || clean.includes('替身娃娃')) {
+          image = './assets/events/rocket_shock.jpg';
+          accent = 'linear-gradient(135deg, #9333ea, #db2777)';
+        } else if (clean.includes('路障') || clean.includes('過路費') || clean.includes('落敗') || clean.includes('損失') || clean.includes('煙霧彈')) {
+          image = './assets/events/trap_toll.jpg';
+          accent = 'linear-gradient(135deg, #dc2626, #991b1b)';
+        }
       }
-      showSplash({ image, badge: clean, accent, autoCloseMs: 1250 });
+      showSplash({
+        image,
+        badge: clean,
+        subBadge: overrides?.subBadge,
+        accent,
+        trainerPortrait: overrides?.trainerPortrait,
+        pokemonId,
+        isSkillCutIn: overrides?.isSkillCutIn,
+        autoCloseMs: overrides?.autoCloseMs ?? 1250,
+      });
     },
     [showSplash],
   );
@@ -446,7 +501,12 @@ export default function App() {
         incoming.skipTurn = false;
         next.turnPhase = 'resolving';
         next.logs.unshift(`😴 ${incoming.name} 陪卡比獸睡午覺，本回合休息一次！`);
-        flashBanner(`😴 ${incoming.name} 陪卡比獸睡午覺・休息一次！`);
+        flashBanner(`😴 ${incoming.name} 陪卡比獸睡午覺・休息一次！`, {
+          image: './assets/scenes/wild_forest.jpg',
+          pokemonId: 143,
+          trainerPortrait: TRAINER_BY_ID[incoming.trainerId].portrait,
+          accent: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+        });
         setState(next);
         window.setTimeout(() => advanceTurn(next), 1500);
         return;
@@ -486,6 +546,7 @@ export default function App() {
       settled: GameState,
       opts?: {
         banner?: string;
+        splash?: Partial<Omit<MangaEventSplashData, 'id' | 'badge'>>;
         extraRoll?: boolean;
         delayMs?: number;
         splashDelayMs?: number;
@@ -500,7 +561,7 @@ export default function App() {
       if (opts?.banner) {
         const sDelay = opts.splashDelayMs ?? 320;
         splashTimerRef.current = window.setTimeout(() => {
-          flashBanner(opts.banner!);
+          flashBanner(opts.banner!, opts.splash);
         }, sDelay);
       }
 
@@ -720,6 +781,11 @@ export default function App() {
               next.logs.unshift(`🎟️ ${player.name} 在${node.name}花 ₽${pick.price} 選中【${sp.name}】！`);
               finishTurnWithBeat(next, {
                 banner: `🎟️ ${player.name} 在樂園花 ₽${pick.price} 領養了【${sp.name}】！`,
+                splash: {
+                  image: './assets/scenes/wild_forest.jpg',
+                  pokemonId: pick.id,
+                  trainerPortrait: TRAINER_BY_ID[player.trainerId].portrait,
+                },
               });
             } else {
               finishTurnWithBeat(next, { delayMs: 750 });
@@ -741,7 +807,14 @@ export default function App() {
             registerSpecies(next, spId, player.id);
             player.pokemon.push(createOwnedPokemon(spId, 4 + Math.floor(next.round / 4), { round: next.round }));
             next.logs.unshift(`🔴 ${player.name} 收服了【${sp.name}】！`);
-            finishTurnWithBeat(next, { banner: `🔴 ${player.name} 收服了【${sp.name}】！` });
+            finishTurnWithBeat(next, {
+              banner: `🔴 ${player.name} 收服了【${sp.name}】！`,
+              splash: {
+                image: './assets/events/catch_gotcha.jpg',
+                pokemonId: spId,
+                trainerPortrait: TRAINER_BY_ID[player.trainerId].portrait,
+              },
+            });
           } else {
             next.logs.unshift(`🌿 ${player.name} 探索了${node.name}。`);
             finishTurnWithBeat(next, { delayMs: 750 });
@@ -855,7 +928,15 @@ export default function App() {
             player.nodeId = findSafeTeleportNode(next.players, eff.teleportNodeId, player.id);
           }
           next.logs.unshift(`🎲 ${player.name} 觸發命運【${card.title}】：${eff.summary}`);
-          finishTurnWithBeat(next, { banner: `🎲 ${player.name}：${card.title}` });
+          finishTurnWithBeat(next, {
+            banner: `${card.emoji} ${player.name}：${card.title}`,
+            splash: {
+              image: card.illustration,
+              pokemonId: card.isCustomArt ? undefined : card.pokemonArtId,
+              trainerPortrait: TRAINER_BY_ID[player.trainerId].portrait,
+              subBadge: eff.summary,
+            },
+          });
           return;
         }
 
@@ -1100,6 +1181,7 @@ export default function App() {
     exp: number,
     extraRoll = false,
     banner?: string,
+    splash?: Partial<Omit<MangaEventSplashData, 'id' | 'badge'>>,
   ) => {
     const { evolved } = grantTeamExp(player, exp);
     for (const ev of evolved) {
@@ -1118,7 +1200,7 @@ export default function App() {
       };
       setState(next);
     } else {
-      finishTurnWithBeat(next, { banner, extraRoll });
+      finishTurnWithBeat(next, { banner, splash, extraRoll });
     }
   };
 
@@ -1214,13 +1296,14 @@ export default function App() {
     }
 
     showSplash({
-      image: './assets/events/trainer_skill.jpg',
+      image: TRAINER_SKILL_BG[pl.trainerId],
       badge: `⚡ ${pl.name}・${def.activeName}`,
       subBadge,
       accent: `linear-gradient(135deg, ${def.color}, #f59e0b)`,
       trainerPortrait: def.portrait,
       pokemonId: def.partnerId,
-      autoCloseMs: pl.isHuman ? 1650 : 1250,
+      isSkillCutIn: true,
+      autoCloseMs: pl.isHuman ? 1750 : 1350,
     });
     setState(next);
   }, [state, showSplash, triggerCoins]);
@@ -2228,7 +2311,11 @@ export default function App() {
             );
             triggerCoins(-price, next.turnIndex);
             triggerConfetti();
-            applyExpAndAdvance(next, pl, 90, false, `🎟️ 在樂園花 ₽${price} 收服了【${sp.name}】！`);
+            applyExpAndAdvance(next, pl, 90, false, `🎟️ 在樂園花 ₽${price} 收服了【${sp.name}】！`, {
+              image: './assets/scenes/wild_forest.jpg',
+              pokemonId: spId,
+              trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
+            });
           }}
           onClose={() => finishTurnWithBeat(state, { delayMs: 420 })}
         />
@@ -2262,7 +2349,11 @@ export default function App() {
               pl.bossUnlocked = true;
             }
             triggerConfetti();
-            applyExpAndAdvance(next, pl, 110, false, `🎉 成功收服了【${sp.name}】！`);
+            applyExpAndAdvance(next, pl, 110, false, `🎉 成功收服了【${sp.name}】！`, {
+              image: './assets/events/catch_gotcha.jpg',
+              pokemonId: spId,
+              trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
+            });
           }}
           onTrainingComplete={(expGain) => {
             const next = cloneState(state);
@@ -2388,13 +2479,18 @@ export default function App() {
               pl.energy = Math.min(pl.maxEnergy, pl.energy + 25);
             }
 
+            const choiceSplash = {
+              image: card.illustration,
+              pokemonId: card.isCustomArt ? undefined : card.pokemonArtId,
+              trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
+            };
             if (choiceOutcome === 'safe') {
               if (card.id === 'magikarp_salesman') {
                 pl.inventory.pokeBall += 2;
-                finishTurnWithBeat(next, { banner: '🎁 穩健收下精靈球 ×2！' });
+                finishTurnWithBeat(next, { banner: '🎁 穩健收下精靈球 ×2！', splash: choiceSplash });
                 return;
               }
-              applyExpAndAdvance(next, pl, 90, false, '🍬 和平離開，全隊獲得 90 經驗！');
+              applyExpAndAdvance(next, pl, 90, false, '🍬 和平離開，全隊獲得 90 經驗！', choiceSplash);
               return;
             }
             if (choiceOutcome === 'risk') {
@@ -2406,10 +2502,10 @@ export default function App() {
                   triggerCoins(900, next.turnIndex);
                   triggerConfetti();
                   sfx.playFanfare();
-                  finishTurnWithBeat(next, { banner: '🎉 開出特獎！淨賺 ₽900 ＋ 金色骰 ×1！' });
+                  finishTurnWithBeat(next, { banner: '🎉 開出特獎！淨賺 ₽900 ＋ 金色骰 ×1！', splash: choiceSplash });
                 } else {
                   triggerCoins(-500, next.turnIndex);
-                  finishTurnWithBeat(next, { banner: '💦 裡面只有鯉魚王貼紙…損失 ₽500！' });
+                  finishTurnWithBeat(next, { banner: '💦 裡面只有鯉魚王貼紙…損失 ₽500！', splash: choiceSplash });
                 }
                 return;
               }
@@ -2419,11 +2515,11 @@ export default function App() {
                 triggerCoins(1500, next.turnIndex);
                 triggerConfetti();
                 sfx.playFanfare();
-                finishTurnWithBeat(next, { banner: '🎉 大贏特贏！獲得 ₽1,500 ＋ 100⚡！' });
+                finishTurnWithBeat(next, { banner: '🎉 大贏特贏！獲得 ₽1,500 ＋ 100⚡！', splash: choiceSplash });
               } else {
                 pl.money -= 600;
                 triggerCoins(-600, next.turnIndex);
-                finishTurnWithBeat(next, { banner: '💦 猜拳落敗，損失 ₽600！' });
+                finishTurnWithBeat(next, { banner: '💦 猜拳落敗，損失 ₽600！', splash: choiceSplash });
               }
               return;
             }
@@ -2461,10 +2557,15 @@ export default function App() {
             if (eff.extraRoll) pl.freeRollNext = true;
 
             const evBanner = `${card.emoji} ${eff.summary}`;
+            const evSplash = {
+              image: card.illustration,
+              pokemonId: card.isCustomArt ? undefined : card.pokemonArtId,
+              trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
+            };
             if (eff.expAll) {
-              applyExpAndAdvance(next, pl, eff.expAll, Boolean(eff.extraRoll), evBanner);
+              applyExpAndAdvance(next, pl, eff.expAll, Boolean(eff.extraRoll), evBanner, evSplash);
             } else {
-              finishTurnWithBeat(next, { banner: evBanner, extraRoll: Boolean(eff.extraRoll) });
+              finishTurnWithBeat(next, { banner: evBanner, splash: evSplash, extraRoll: Boolean(eff.extraRoll) });
             }
           }}
         />
@@ -2817,7 +2918,12 @@ export default function App() {
                   if (incoming.skipTurn) {
                     incoming.skipTurn = false;
                     next.turnPhase = 'resolving';
-                    flashBanner(`😴 ${incoming.name} 陪卡比獸睡午覺・休息一次！`);
+                    flashBanner(`😴 ${incoming.name} 陪卡比獸睡午覺・休息一次！`, {
+                      image: './assets/scenes/wild_forest.jpg',
+                      pokemonId: 143,
+                      trainerPortrait: TRAINER_BY_ID[incoming.trainerId].portrait,
+                      accent: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+                    });
                     setState(next);
                     window.setTimeout(() => advanceTurn(next), 1500);
                   } else {
