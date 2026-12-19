@@ -148,16 +148,19 @@ class SoundEngine {
     this.tone(250, 0.24, 'sawtooth', 0.11, 0.28);
   }
 
-  // Hammer-bang-bang construction crew sound + build complete sparkle!
+  // Richman-4 rhythmic 5-beat construction crew hammering + grand unveiling chime at 1.15s!
   playConstruction() {
-    this.tone(160, 0.08, 'square', 0.18, 0);
-    this.tone(320, 0.06, 'triangle', 0.12, 0.02);
-    this.tone(170, 0.08, 'square', 0.18, 0.2);
-    this.tone(340, 0.06, 'triangle', 0.12, 0.22);
-    this.tone(185, 0.09, 'square', 0.2, 0.4);
-    this.tone(523, 0.11, 'triangle', 0.15, 0.58);
-    this.tone(659, 0.11, 'triangle', 0.15, 0.68);
-    this.tone(1046, 0.34, 'triangle', 0.2, 0.78);
+    const hammerTimes = [0, 0.22, 0.44, 0.66, 0.88];
+    hammerTimes.forEach((t, idx) => {
+      // Woody thud + bright metallic clink
+      this.tone(150 + idx * 10, 0.08, 'square', 0.17, t);
+      this.tone(540 + idx * 45, 0.06, 'triangle', 0.13, t + 0.02);
+    });
+    // Grand unveiling arpeggio synced with 1.15s building pop-up!
+    this.tone(523.25, 0.12, 'triangle', 0.17, 1.12);
+    this.tone(659.25, 0.12, 'triangle', 0.17, 1.2);
+    this.tone(783.99, 0.14, 'triangle', 0.18, 1.28);
+    this.tone(1046.5, 0.36, 'triangle', 0.22, 1.36);
   }
 
   playHit(superEffective = false) {

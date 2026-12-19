@@ -319,7 +319,7 @@ export default function App() {
         trainerPortrait: overrides?.trainerPortrait,
         pokemonId,
         isSkillCutIn: overrides?.isSkillCutIn,
-        autoCloseMs: overrides?.autoCloseMs ?? 1250,
+        autoCloseMs: overrides?.autoCloseMs ?? 820,
       });
     },
     [showSplash],
@@ -508,7 +508,7 @@ export default function App() {
           accent: 'linear-gradient(135deg, #0284c7, #38bdf8)',
         });
         setState(next);
-        window.setTimeout(() => advanceTurn(next), 1500);
+        window.setTimeout(() => advanceTurn(next), 1150);
         return;
       }
 
@@ -527,7 +527,7 @@ export default function App() {
         if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
         beatTimerRef.current = window.setTimeout(() => {
           setState((cur) => (cur && cur.turnPhase === 'resolving' && !cur.modal ? { ...cur, turnPhase: 'ready' } : cur));
-        }, 850);
+        }, 580);
         return;
       }
 
@@ -559,14 +559,14 @@ export default function App() {
 
       if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
       if (opts?.banner) {
-        const sDelay = opts.splashDelayMs ?? 320;
+        const sDelay = opts.splashDelayMs ?? 220;
         splashTimerRef.current = window.setTimeout(() => {
           flashBanner(opts.banner!, opts.splash);
         }, sDelay);
       }
 
       if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
-      const totalWait = opts?.delayMs ?? (opts?.banner ? 1750 : 620);
+      const totalWait = opts?.delayMs ?? (opts?.banner ? 1180 : 520);
       beatTimerRef.current = window.setTimeout(() => {
         advanceTurn(next, Boolean(opts?.extraRoll));
       }, totalWait);
@@ -645,9 +645,10 @@ export default function App() {
                 prop.defenderUids = [];
               }
               next.logs.unshift(`🚩 ${player.name} 佔領了【${node.name}】！`);
-              flashBanner(`🚩 ${player.name} 佔領了【${node.name}】！`);
               sfx.playConstruction();
               triggerCoins(-price, next.turnIndex);
+              finishTurnWithBeat(next, { delayMs: 2150 });
+              return;
             }
           } else if (prop.ownerId === player.id) {
             const upPrice = prop.level === 1 ? Math.round((node.basePrice || 1200) * 0.9) : 2200;
@@ -661,9 +662,10 @@ export default function App() {
                 prop.specialization = specs[Math.floor(Math.random() * specs.length)];
               }
               next.logs.unshift(`⬆️ ${player.name} 將【${node.name}】升級到 Lv.${prop.level}！`);
-              flashBanner(`⬆️ ${player.name} 升級了【${node.name}】！`);
               sfx.playConstruction();
               triggerCoins(-upPrice, next.turnIndex);
+              finishTurnWithBeat(next, { delayMs: 2150 });
+              return;
             }
           } else {
             // Enemy property -> City pays toll directly; Gym can battle!
@@ -753,7 +755,7 @@ export default function App() {
             }
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 1850);
+          window.setTimeout(() => advanceTurn(next), 1250);
           return;
         }
 
@@ -1080,19 +1082,19 @@ export default function App() {
               subBadge: `${pl.name} 強制停步！`,
               accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
               trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
-              autoCloseMs: 1500,
+              autoCloseMs: 1000,
             });
             setState(next);
-            window.setTimeout(() => advanceTurn(next), 1550);
+            window.setTimeout(() => advanceTurn(next), 1120);
             return;
           }
 
           if (remainingAfter <= 0) {
-            // Crisp 380ms landing beat: player plants feet clearly on tile BEFORE event/modal pops!
+            // Crisp 260ms landing beat: player plants feet clearly on tile BEFORE event/modal pops!
             next.turnPhase = 'resolving';
             setState(next);
             if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
-            beatTimerRef.current = window.setTimeout(() => resolveLanding(next, toId), 380);
+            beatTimerRef.current = window.setTimeout(() => resolveLanding(next, toId), 260);
             return;
           }
 
@@ -1303,12 +1305,12 @@ export default function App() {
       trainerPortrait: def.portrait,
       pokemonId: def.partnerId,
       isSkillCutIn: true,
-      autoCloseMs: pl.isHuman ? 1750 : 1350,
+      autoCloseMs: pl.isHuman ? 1150 : 900,
     });
     setState(next);
   }, [state, showSplash, triggerCoins]);
 
-  // AI auto-trigger: fires Trainer Active Skill when off cooldown, then rolls dice with deliberate rhythm!
+  // AI auto-trigger: fires Trainer Active Skill when off cooldown, then rolls dice with crisp rhythm!
   useEffect(() => {
     if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal || eventSplash) return;
     const cur = state.players[state.turnIndex];
@@ -1319,7 +1321,7 @@ export default function App() {
         } else {
           handleRollDice();
         }
-      }, 1050);
+      }, 780);
       return () => {
         if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
       };
@@ -1752,7 +1754,36 @@ export default function App() {
             sfx.playConstruction();
             triggerCoins(-price, next.turnIndex);
             triggerConfetti();
-            applyExpAndAdvance(next, pl, 90, false, `🚩 成功佔領【${node.name}】！`);
+            // Let the Richman-4 construction crew animation play unobstructed on the map for 2.15s!
+            const { evolved } = grantTeamExp(pl, 90);
+            for (const ev of evolved) registerSpecies(next, ev.toId, pl.id);
+            if (evolved.length > 0 && pl.isHuman) {
+              next.modal = null;
+              next.turnPhase = 'resolving';
+              setState(next);
+              if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+              beatTimerRef.current = window.setTimeout(() => {
+                const ev = evolved[0];
+                sfx.playFanfare();
+                sfx.playCry(ev.toId);
+                setState((cur) =>
+                  cur
+                    ? {
+                        ...cur,
+                        modal: {
+                          type: 'evolution',
+                          playerId: pl.id,
+                          fromId: ev.fromId,
+                          toId: ev.toId,
+                          monName: ev.monName,
+                        },
+                      }
+                    : cur,
+                );
+              }, 2150);
+            } else {
+              finishTurnWithBeat(next, { delayMs: 2150 });
+            }
           }}
           onUpdateGarrison={(defenderUids) => {
             const next = cloneState(state);
@@ -1781,8 +1812,8 @@ export default function App() {
             sfx.playConstruction();
             triggerCoins(-upPrice, next.turnIndex);
             triggerConfetti();
-            flashBanner(`🏗️ 【${node.name}】擴建升級至 Lv.${prop.level}！`);
-            setState(next);
+            // Richman-4 Rule: 1 upgrade (+1 level) per visit — close modal immediately so construction workers perform live on the map!
+            finishTurnWithBeat(next, { delayMs: 2150 });
           }}
           onRechargeShield={() => {
             const next = cloneState(state);
@@ -3097,7 +3128,7 @@ export default function App() {
                 subBadge: `${POKEMON_BY_ID[mon.speciesId].name} 升級成功`,
                 accent: 'linear-gradient(135deg, #0ea5e9, #8b5cf6)',
                 pokemonId: mon.speciesId,
-                autoCloseMs: 1500,
+                autoCloseMs: 950,
               });
             }
             setState(next);
@@ -3116,7 +3147,7 @@ export default function App() {
               subBadge: '下場攻館炸碎 50% 護盾',
               accent: 'linear-gradient(135deg, #dc2626, #f59e0b)',
               trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
-              autoCloseMs: 1500,
+              autoCloseMs: 950,
             });
             setState(next);
           }}
@@ -3137,7 +3168,7 @@ export default function App() {
               badge: `🛡️ 固守結界！`,
               subBadge: `${NODE_BY_ID[nodeId].name} 滿盾滿血`,
               accent: 'linear-gradient(135deg, #0284c7, #0ea5e9)',
-              autoCloseMs: 1500,
+              autoCloseMs: 950,
             });
             setState(next);
           }}
@@ -3157,8 +3188,9 @@ export default function App() {
               image: './assets/events/trap_toll.jpg',
               badge: `🚧 設置路障！`,
               subBadge: NODE_BY_ID[targetId].name,
+              trainerPortrait: undefined,
               accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
-              autoCloseMs: 1450,
+              autoCloseMs: 950,
             });
             setState(next);
           }}

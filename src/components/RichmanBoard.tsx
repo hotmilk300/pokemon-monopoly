@@ -88,9 +88,9 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
   const overviewRef = useRef(false);
   overviewRef.current = overview;
 
-  // Track building upgrades for cheerful construction sparkle & pop animation!
+  // Track building upgrades for full Richman-4 construction worker crew animation!
   const prevLevelsRef = useRef<Record<number, number>>({});
-  const upgradeBurstRef = useRef<Record<number, number>>({});
+  const upgradeBurstRef = useRef<Record<number, { start: number; fromLv: number; toLv: number }>>({});
 
   useEffect(() => {
     const now = performance.now();
@@ -99,7 +99,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
       const rank = prop.ownerId ? prop.level : 0;
       const prev = prevLevelsRef.current[nid];
       if (prev !== undefined && rank > prev) {
-        upgradeBurstRef.current[nid] = now;
+        upgradeBurstRef.current[nid] = { start: now, fromLv: prev, toLv: rank };
       }
       prevLevelsRef.current[nid] = rank;
     }
@@ -376,25 +376,40 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         const py = n.plotPos.y;
         const prop = st.properties[n.id];
         const owner = prop?.ownerId ? st.players.find((p) => p.id === prop.ownerId) : null;
-        const burstStart = upgradeBurstRef.current[n.id];
-        const burstAge = burstStart ? (now - burstStart) / 1000 : 99;
-        const isConstructing = burstAge < 1.05;
-        const popScale = isConstructing
-          ? 1 + Math.sin((burstAge / 1.05) * Math.PI * 2) * 0.14
-          : 1;
+        const burst = upgradeBurstRef.current[n.id];
+        const burstAge = burst ? (now - burst.start) / 1000 : 99;
+        const isConstructing = burstAge < 2.2;
+        const isHammerPhase = burstAge < 1.15;
+        const displayLv = isHammerPhase && burst ? burst.fromLv : owner && prop ? prop.level : 0;
+        let scaleX = 1;
+        let scaleY = 1;
+        let shakeX = 0;
+        if (isConstructing) {
+          if (isHammerPhase) {
+            const beat = Math.sin(burstAge * Math.PI * 9);
+            shakeX = beat * 3.5;
+            scaleX = 1 + Math.abs(beat) * 0.04;
+            scaleY = 1 - Math.abs(beat) * 0.04;
+          } else {
+            const u = Math.min(1, (burstAge - 1.15) / 0.55);
+            const spring = Math.sin(u * Math.PI * 2.2) * Math.exp(-u * 3.5);
+            scaleY = 1 + spring * 0.28;
+            scaleX = 1 - spring * 0.16;
+          }
+        }
 
         drawList.push({
           y: py + 24,
           draw: () => {
             ctx.save();
-            ctx.translate(px, py + 22);
-            ctx.scale(popScale, popScale);
+            ctx.translate(px + shakeX, py + 22);
+            ctx.scale(scaleX, scaleY);
 
             if (n.type === 'gym') {
               // === GYM BIG PLOT: Empty Poké Ball Stone Plaza -> Lv1 -> Lv2 -> Lv3 Championship Dome! ===
-              const lvKey = owner && prop ? `gym_lv${prop.level}` : 'gym_lv0';
+              const lvKey = displayLv > 0 ? `gym_lv${displayLv}` : 'gym_lv0';
               const gImg = imgs[lvKey];
-              const targetW = owner && prop ? 196 : 172;
+              const targetW = displayLv > 0 ? 196 : 172;
               // Ground shadow
               ctx.fillStyle = 'rgba(20, 40, 14, 0.25)';
               ctx.beginPath();
@@ -466,7 +481,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
               }
             } else if (n.type === 'town') {
               // === CITY SMALL PLOT: Empty Fenced Plot -> Lv1 Cottage -> Lv2 Inn -> Lv3 Towering Dept! ===
-              if (!owner || !prop) {
+              if (displayLv === 0) {
                 // Clean Richman-4 empty buildable lawn plot + fence + price tag
                 ctx.fillStyle = 'rgba(255, 250, 230, 0.88)';
                 ctx.strokeStyle = '#B8894A';
@@ -494,9 +509,9 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
                 ctx.textBaseline = 'middle';
                 ctx.fillText(`₽${n.basePrice}`, 0, -3);
               } else {
-                const lvKey = `city_lv${prop.level}`;
+                const lvKey = `city_lv${displayLv}`;
                 const cImg = imgs[lvKey];
-                const targetW = prop.level === 3 ? 174 : prop.level === 2 ? 154 : 136;
+                const targetW = displayLv === 3 ? 174 : displayLv === 2 ? 154 : 136;
                 ctx.fillStyle = 'rgba(20, 40, 14, 0.24)';
                 ctx.beginPath();
                 ctx.ellipse(0, 4, targetW * 0.42, 20, 0, 0, Math.PI * 2);
@@ -598,55 +613,211 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
               }
             }
 
-            // Lively Construction Crew + Scaffolding + Cartoon Dust Cloud Animation!
-            if (isConstructing) {
-              const p = burstAge / 1.05;
-              const alpha = 1 - p * 0.9;
-              // Wooden scaffolding frame
-              ctx.save();
-              ctx.globalAlpha = Math.max(0, 1 - p * 1.15);
-              ctx.strokeStyle = '#92400E';
-              ctx.lineWidth = 4;
-              ctx.strokeRect(-68, -90, 136, 94);
-              ctx.beginPath();
-              ctx.moveTo(-68, -44);
-              ctx.lineTo(68, -44);
-              ctx.moveTo(-68, -90);
-              ctx.lineTo(68, 4);
-              ctx.moveTo(68, -90);
-              ctx.lineTo(-68, 4);
-              ctx.stroke();
-              ctx.restore();
+            // === CLASSIC RICHMAN-4 CONSTRUCTION CREW & SCAFFOLDING UPGRADE ANIMATION! ===
+            if (isConstructing && burst) {
+              const drawWorker = (
+                wx: number,
+                wy: number,
+                facing: 1 | -1,
+                hammerPhase: number,
+                cheering = false,
+              ) => {
+                ctx.save();
+                ctx.translate(wx, wy);
+                ctx.scale(facing, 1);
 
-              // Billowing white cartoon construction dust clouds
-              for (let di = 0; di < 6; di++) {
-                const ang = (di / 6) * Math.PI * 2 + p * 2.2;
-                const dist = 24 + p * 74;
-                const cx = Math.cos(ang) * dist;
-                const cy = -32 + Math.sin(ang) * dist * 0.55;
-                ctx.fillStyle = `rgba(255, 252, 240, ${alpha * 0.85})`;
+                // Boots
+                ctx.fillStyle = '#451A03';
+                ctx.strokeStyle = '#0F172A';
+                ctx.lineWidth = 2.5;
                 ctx.beginPath();
-                ctx.arc(cx, cy, 22 * (1 - p * 0.45), 0, Math.PI * 2);
+                ctx.ellipse(-6, 14, 6, 4, 0, 0, Math.PI * 2);
+                ctx.ellipse(6, 14, 6, 4, 0, 0, Math.PI * 2);
                 ctx.fill();
+                ctx.stroke();
+
+                // Blue Overalls Torso + Yellow Vest Stripes
+                ctx.fillStyle = '#2563EB';
+                ctx.beginPath();
+                ctx.roundRect(-12, -4, 24, 18, 7);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#FACC15';
+                ctx.fillRect(-7, -2, 4, 12);
+                ctx.fillRect(3, -2, 4, 12);
+
+                // Anime Head & Smile
+                ctx.fillStyle = '#FDE68A';
+                ctx.beginPath();
+                ctx.arc(0, -14, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#0F172A';
+                ctx.beginPath();
+                ctx.arc(4, -14, 2, 0, Math.PI * 2);
+                ctx.arc(-2, -14, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(2, -10, 4, 0.1, Math.PI - 0.1);
+                ctx.stroke();
+
+                // Yellow Safety Hard-Hat
+                ctx.fillStyle = '#FACC15';
+                ctx.beginPath();
+                ctx.arc(0, -18, 13, Math.PI, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#F59E0B';
+                ctx.beginPath();
+                ctx.roundRect(-15, -20, 30, 4.5, 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(-3, -27, 6, 5);
+
+                // Swinging Hammer Arm
+                ctx.save();
+                ctx.translate(10, -2);
+                const swing = cheering
+                  ? -1.35 + Math.sin(hammerPhase * 1.4) * 0.25
+                  : -0.9 + Math.sin(hammerPhase) * 1.15;
+                ctx.rotate(swing);
+                ctx.strokeStyle = '#92400E';
+                ctx.lineWidth = 4.5;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(18, -12);
+                ctx.stroke();
+                ctx.fillStyle = '#CBD5E1';
+                ctx.strokeStyle = '#0F172A';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.roundRect(14, -21, 13, 10, 3);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.restore();
+              };
+
+              if (isHammerPhase) {
+                const hp = burstAge / 1.15;
+                // 1. Timber/Steel Scaffolding Box + Cross Braces
+                ctx.save();
+                ctx.strokeStyle = '#92400E';
+                ctx.lineWidth = 6;
+                ctx.strokeRect(-76, -108, 152, 114);
+                ctx.strokeStyle = '#F59E0B';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(-76, -54);
+                ctx.lineTo(76, -54);
+                ctx.moveTo(-76, -108);
+                ctx.lineTo(76, 6);
+                ctx.moveTo(76, -108);
+                ctx.lineTo(-76, 6);
+                ctx.stroke();
+
+                // Yellow-Black Caution Barrier at Front
+                ctx.fillStyle = '#FACC15';
+                ctx.strokeStyle = '#0F172A';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.roundRect(-72, -12, 144, 18, 4);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#0F172A';
+                for (let sx = -64; sx < 64; sx += 24) {
+                  ctx.beginPath();
+                  ctx.moveTo(sx, -12);
+                  ctx.lineTo(sx + 10, -12);
+                  ctx.lineTo(sx + 2, 6);
+                  ctx.lineTo(sx - 8, 6);
+                  ctx.closePath();
+                  ctx.fill();
+                }
+                ctx.restore();
+
+                // 2. Billowing Cartoon White Construction Dust Clouds
+                for (let di = 0; di < 8; di++) {
+                  const ang = (di / 8) * Math.PI * 2 + hp * 3.8;
+                  const r = 34 + Math.sin(hp * 12 + di) * 14 + hp * 22;
+                  const cx = Math.cos(ang) * r;
+                  const cy = -44 + Math.sin(ang) * r * 0.55;
+                  ctx.fillStyle = 'rgba(255, 253, 245, 0.88)';
+                  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.arc(cx, cy, 18 + (di % 3) * 6, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+
+                // 3. THREE Lively Chibi Workers Hammering Around the Plot!
+                const tWave = now * 0.028;
+                drawWorker(-66, -18 - Math.abs(Math.sin(tWave)) * 10, 1, tWave);
+                drawWorker(66, -18 - Math.abs(Math.sin(tWave + 1.4)) * 10, -1, tWave + 1.4);
+                drawWorker(0, -108 - Math.abs(Math.sin(tWave + 2.6)) * 12, 1, tWave + 2.6);
+
+                // 4. Flying Golden Hammer Sparks
+                for (let si = 0; si < 5; si++) {
+                  const sa = (si / 5) * Math.PI * 2 + hp * 5;
+                  const sd = 25 + ((hp * 120 + si * 23) % 55);
+                  ctx.fillStyle = si % 2 === 0 ? '#FEF08A' : '#FB923C';
+                  ctx.beginPath();
+                  ctx.arc(Math.cos(sa) * sd, -55 + Math.sin(sa) * sd * 0.6, 5, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              } else {
+                // === PHASE 2 (1.15s–2.20s): GRAND UNVEILING! SHOCKWAVE + CHEERING WORKERS + LV UP BANNER! ===
+                const up = Math.min(1, (burstAge - 1.15) / 1.05);
+                const fade = Math.max(0, 1 - up);
+
+                ctx.strokeStyle = `rgba(253, 224, 71, ${fade})`;
+                ctx.lineWidth = 8 * fade;
+                ctx.beginPath();
+                ctx.arc(0, -54, 30 + up * 135, 0, Math.PI * 2);
+                ctx.stroke();
+
+                const burstCols = ['#FACC15', '#EF4444', '#38BDF8', '#4ADE80', '#F472B6'];
+                for (let ci = 0; ci < 12; ci++) {
+                  const ang = (ci / 12) * Math.PI * 2;
+                  const dist = 35 + up * 105;
+                  ctx.fillStyle = burstCols[ci % burstCols.length];
+                  ctx.globalAlpha = fade;
+                  ctx.beginPath();
+                  ctx.arc(Math.cos(ang) * dist, -64 + Math.sin(ang) * dist * 0.7 - up * 25, 6.5, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                if (up < 0.85) {
+                  const jump = Math.abs(Math.sin(up * Math.PI * 3)) * 22;
+                  ctx.globalAlpha = Math.min(1, (0.85 - up) * 4);
+                  drawWorker(-74, -8 - jump, 1, now * 0.025, true);
+                  drawWorker(74, -8 - jump, -1, now * 0.025 + 1, true);
+                  ctx.globalAlpha = 1;
+                }
+
+                const bannerY = -126 - up * 38;
+                const bannerTxt = burst.fromLv === 0 ? '★ 建城完成！ ★' : `★ Lv.${burst.toLv} UP!! ★`;
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, fade * 1.6);
+                ctx.fillStyle = '#FACC15';
+                ctx.strokeStyle = '#0F172A';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.roundRect(-78, bannerY - 18, 156, 36, 18);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#0F172A';
+                ctx.font = '900 18px "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(bannerTxt, 0, bannerY + 1);
+                ctx.restore();
               }
-
-              // Bouncing Worker + Hammer Icon
-              const hammerTilt = Math.sin(now * 0.03) * 0.45;
-              ctx.save();
-              ctx.translate(0, -62 - Math.abs(Math.sin(now * 0.02)) * 14);
-              ctx.rotate(hammerTilt);
-              ctx.font = '900 34px sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText('👷🔨', 0, 0);
-              ctx.restore();
-
-              // Golden shockwave ring
-              ctx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;
-              ctx.lineWidth = 6;
-              ctx.beginPath();
-              ctx.arc(0, -45, 25 + p * 110, 0, Math.PI * 2);
-              ctx.stroke();
             }
 
             // Crisp Larger Nameplate below building/plot
