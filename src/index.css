@@ -562,3 +562,53 @@
   .draft-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .draft-card { padding: 8px; }
 }
+
+/* Mobile dedicated layout v2 (phone landscape only; desktop untouched).
+   Previous pass only shrank the desktop HUD — still crowded. This pass
+   restructures: avatar strip bottom, top buttons behind one menu button,
+   dice+ROLL compact at right, minimap small at left. */
+.mobile-menu-toggle { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  /* top: turn plaque small, six buttons collapse into one menu button */
+  .top-hud { padding: max(5px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
+  .top-turn { padding: 3px 9px; border-width: 3px; border-radius: 12px; gap: 6px; }
+  .top-turn span { font-size: 13px; }
+  .top-turn svg { width: 18px; height: 18px; }
+  .top-menu { position: relative; }
+  .mobile-menu-toggle { display: flex; width: 38px; height: 38px; border-width: 3px; border-radius: 12px; }
+  .top-menu-items { display: none; }
+  .top-menu-open .top-menu-items {
+    display: flex; flex-direction: column; gap: 6px;
+    position: absolute; top: 44px; right: 0; z-index: 40;
+    padding: 8px; border-radius: 16px;
+    background: rgba(250,246,238,.96); border: 3px solid #0f172a;
+    box-shadow: 4px 4px 0 #0f172a;
+  }
+  .top-menu-btn { width: 38px; height: 38px; border-width: 3px; border-radius: 12px; }
+  .top-menu-btn svg { width: 20px; height: 20px; }
+
+  /* bottom: avatar strip — avatar + name + money only (~50px tall) */
+  .hud-bar { gap: 6px; padding: 4px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .hud-card { gap: 6px; padding: 3px 7px; border-radius: 12px; }
+  .hud-avatar { width: 38px !important; height: 38px !important; border-width: 2.5px; border-radius: 9px; }
+  .hud-badge-p { display: none; }
+  .hud-badge-active { top: -8px; right: 4px; font-size: 8px; padding: 0 5px; }
+  .hud-name-row { padding: 0; border-bottom: none; }
+  .hud-name-row > span:first-child { font-size: 12px; }
+  .hud-stats { grid-template-columns: 1fr; margin-top: 1px; font-size: 12px; }
+  .hud-stats > span:not(:first-child) { display: none; }
+  .hud-stats svg { width: 13px; height: 13px; }
+
+  /* dice + ROLL compact, docked right above the strip */
+  .action-dock { bottom: 56px; right: max(8px, env(safe-area-inset-right)); gap: 5px; }
+  .dock-row { gap: 5px; }
+  .dock-row button { padding: 4px 10px; font-size: 13px; border-radius: 11px; }
+  .dice-btn { width: 42px; height: 42px; border-width: 3px; border-radius: 12px; }
+  .roll-btn { height: 44px; padding: 0 14px; border-radius: 12px; }
+  .roll-btn span:last-child { font-size: 19px; }
+  .fork-prompt { bottom: 60px; }
+
+  /* minimap: small, bottom-left above strip, out of the dice corner */
+  .minimap-wrap { bottom: 56px; right: auto; left: max(8px, env(safe-area-inset-left)); }
+  .minimap-canvas { width: 50px; height: 50px; }
+}

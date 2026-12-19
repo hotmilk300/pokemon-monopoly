@@ -228,6 +228,7 @@ export default function App() {
   const [drawerTab, setDrawerTab] = useState<'team' | 'bonds' | 'pokedex' | 'quest' | null>(null);
   const [inspectNodeId, setInspectNodeId] = useState<number | null>(null);
   const [showItemBag, setShowItemBag] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [clashPickUid, setClashPickUid] = useState<string>('');
   const [clashDefPickUid, setClashDefPickUid] = useState<string>('');
   const [defPickUids, setDefPickUids] = useState<string[]>([]);
@@ -1719,7 +1720,16 @@ export default function App() {
         </div>
 
         {/* Top-Right: Circular Comic Menu Icons */}
-        <div className="top-menu pointer-events-auto flex items-center gap-2">
+        <div className={`top-menu pointer-events-auto flex items-center gap-2 ${mobileMenuOpen ? 'top-menu-open' : ''}`}>
+          <button
+            onClick={() => setMobileMenuOpen((o) => !o)}
+            className="mobile-menu-toggle top-menu-btn items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-lg font-black text-slate-900 shadow-[3px_3px_0_#0f172a] cursor-pointer"
+            title="選單"
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? '✕' : '☰'}
+          </button>
+          <div className="top-menu-items flex items-center gap-2">
           {[
             { id: 'team', icon: <PokeBallIcon className="w-7 h-7" />, title: '隊伍' },
             { id: 'bonds', icon: <BondIcon className="w-7 h-7" />, title: '羈絆' },
@@ -1731,6 +1741,7 @@ export default function App() {
               onClick={() => {
                 sfx.playClick();
                 setDrawerTab(btn.id as typeof drawerTab);
+                setMobileMenuOpen(false);
               }}
               title={btn.title}
               className="top-menu-btn flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 shadow-[3px_3px_0_#0f172a] transition hover:-translate-y-0.5 cursor-pointer"
@@ -1757,6 +1768,7 @@ export default function App() {
           >
             ☰
           </button>
+          </div>
         </div>
       </div>
 

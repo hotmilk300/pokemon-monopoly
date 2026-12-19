@@ -110,7 +110,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
   // Phone landscape (matches the max-height:520px CSS media): start zoomed
   // out so the board reads as a map, not a close-up. Desktop unchanged.
   const phoneLandscape = typeof window !== 'undefined' && window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
-  const initialZoom = phoneLandscape ? Math.max(0.5, Math.min(0.66, window.innerWidth / 1550)) : 0.96;
+  const initialZoom = phoneLandscape ? Math.max(0.38, Math.min(0.48, window.innerWidth / 2000)) : 0.96;
   const camRef = useRef({
     x: firstNode.x,
     y: firstNode.y,
@@ -202,12 +202,12 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         cam.targetY = BOARD_H / 2;
         cam.targetZoom = Math.max(0.38, fitZoom);
       } else if (Date.now() > cam.manualUntil) {
-        // Phone landscape: the 0.82 floor made the map a close-up and the
-        // HUD covered most of it. ~0.59 at 915px wide shows ~1.4x more
-        // board each way; desktop formula untouched.
+        // Phone landscape dedicated: ~0.45 at 915px wide. The previous
+        // ~0.59 still read as a close-up once HUD sat on top; 0.45 shows
+        // roughly a third of the island. Desktop formula untouched.
         const phone = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
         cam.targetZoom = phone
-          ? Math.max(0.5, Math.min(0.66, vw / 1550))
+          ? Math.max(0.38, Math.min(0.48, vw / 2000))
           : Math.max(0.82, Math.min(1.12, vw / 1320));
       }
 
@@ -1059,7 +1059,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const next = Math.max(0.36, Math.min(1.35, camRef.current.targetZoom - e.deltaY * 0.0007));
+    const next = Math.max(0.3, Math.min(1.35, camRef.current.targetZoom - e.deltaY * 0.0007));
     camRef.current.targetZoom = next;
     camRef.current.manualUntil = Date.now() + 6000;
     setOverview(next < 0.56);
