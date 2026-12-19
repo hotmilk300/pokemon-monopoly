@@ -336,10 +336,11 @@ export const EVENT_CARDS: EventCard[] = [
     effect: () => ({
       grantItem: 'ultraDice',
       grantCount: 1,
+      grantItem2: 'smokeBall',
       grantCount2: 1,
       moneyDelta: 500,
-      summary: '獲得【高級球骰 ×1】＋ ₽500！',
-    } as ReturnType<EventCard['effect']>),
+      summary: '獲得【金色骰 ×1】＋【煙霧彈 ×1】＋ ₽500！',
+    }),
   },
   {
     id: 'mewtwo_pressure',

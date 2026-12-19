@@ -81,7 +81,7 @@ export const TRAINERS: TrainerDef[] = [
     lightColor: '#FFFDE7',
     partnerId: 443, // 圓陸鯊 (小孩指定必有!)
     passiveName: '冠軍氣場',
-    passiveDesc: '開局菁英 4 隻・全隊攻 +6%・收服 +12%',
+    passiveDesc: '開局菁英 4 隻・全隊攻 +4%・收服 +12%',
     activeName: '龍星覺醒',
     activeDesc: '下場戰鬥全隊傷害 +30%＋80⚡',
     activeCooldown: 5,
@@ -137,7 +137,7 @@ export const TRAINERS: TrainerDef[] = [
     passiveName: '龍翼天翔',
     passiveDesc: '龍／飛系 +15%・攻館傷害 +15%・收服 +18%',
     activeName: '破壞光線',
-    activeDesc: '獲得 110⚡＋下場攻館無視 50% 護盾',
+    activeDesc: '獲得 ₽900＋80⚡＋下場攻館破盾 50%',
     activeCooldown: 5,
     startMoneyDelta: 300,
     startEnergyDelta: 30,

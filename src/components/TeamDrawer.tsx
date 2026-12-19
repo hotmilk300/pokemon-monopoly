@@ -105,9 +105,9 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
               {/* Top Quick Bag Bar + Armory Overview */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-3 border-slate-900 bg-amber-100/80 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-black text-amber-950">⚔️ 裝備庫存：</span>
+                  <span className="text-sm font-black text-amber-950">⚔️ 裝備：</span>
                   {equipBag.length === 0 ? (
-                    <span className="text-xs font-black text-slate-500">無（商店購買）</span>
+                    <span className="text-xs font-black text-slate-400">空</span>
                   ) : (
                     equipBag.map(([id, cnt]) => {
                       const it = ITEM_BY_ID[id];
@@ -306,7 +306,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
                               <span className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-slate-400 bg-white text-sm">
                                 ＋
                               </span>
-                              <span>{equipBag.length > 0 ? '點擊開啟 RPG 裝備格' : '空裝備格（無庫存）'}</span>
+                              <span>{equipBag.length > 0 ? '裝備' : '無裝備'}</span>
                             </button>
 
                             {pickingHere && equipBag.length > 0 && (
@@ -421,7 +421,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-base font-black text-slate-900">
-                  📖 關都＋圓陸鯊完整圖鑑：{registeredCount} / {POKEMON_LIST.length}
+                  📖 圖鑑：{registeredCount} / {POKEMON_LIST.length}
                 </div>
                 <div className="flex gap-2">
                   {[

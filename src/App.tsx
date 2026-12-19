@@ -92,6 +92,22 @@ function findUnoccupiedBackNode(
   return candidate;
 }
 
+function findSafeTeleportNode(
+  players: PlayerState[],
+  targetNodeId: number,
+  movingPlayerId: string,
+): number {
+  let candidate = targetNodeId;
+  for (let i = 0; i < 10; i++) {
+    const occupied = players.some(
+      (p) => !p.bankrupt && p.id !== movingPlayerId && p.nodeId === candidate,
+    );
+    if (!occupied) return candidate;
+    candidate = NODE_BY_ID[candidate]?.next[0] ?? candidate;
+  }
+  return candidate;
+}
+
 function applyGymGarrison(
   player: PlayerState,
   prop: PropertyState,
@@ -334,6 +350,7 @@ export default function App() {
         if (!next.players[nextIdx].bankrupt) break;
       }
 
+      let leagueReviewRankings: { playerId: string; score: number; bonus: number }[] | null = null;
       if (wrappedRound) {
         next.round += 1;
         // Round limit victory check!
@@ -348,37 +365,34 @@ export default function App() {
           return;
         }
 
-        // Every 5 rounds: Reverse-rank League Review comeback bonus!
+        // Every 5 rounds: Reverse-rank League Review comeback bonus (Seat 1 STILL receives full start-of-turn settlement below!)
         if (next.round > 1 && (next.round - 1) % 5 === 0) {
           const sorted = [...next.players]
             .filter((p) => !p.bankrupt)
             .map((p) => ({ playerId: p.id, score: calculatePlayerTotalScore(next, p) }))
             .sort((a, b) => b.score - a.score);
           const bonuses = [500, 900, 1300, 1800];
-          const rankings = sorted.map((item, rankIdx) => {
+          leagueReviewRankings = sorted.map((item, rankIdx) => {
             const bonus = bonuses[Math.min(rankIdx, bonuses.length - 1)];
             const pl = next.players.find((p) => p.id === item.playerId)!;
             pl.money += bonus;
             pl.energy = Math.min(pl.maxEnergy, pl.energy + (rankIdx >= 2 ? 100 : 40));
             return { ...item, bonus };
           });
-          next.turnIndex = nextIdx;
-          next.turnPhase = 'resolving';
-          next.modal = { type: 'leagueReview', round: next.round - 1, rankings };
-          sfx.playFanfare();
-          setState(next);
-          return;
         }
       }
 
       next.turnIndex = nextIdx;
       const incoming = next.players[nextIdx];
 
-      // Start-of-turn Economy settlement (Tax - Upkeep + Passive Energy Regen + Cooldown)
+      // Start-of-turn Economy settlement (ALWAYS runs for ALL seats including Seat 1 on League Review rounds!)
       const econ = calculateTurnEconomy(next, incoming);
       incoming.money += econ.netDelta;
       incoming.energy = Math.min(incoming.maxEnergy, incoming.energy + econ.energyRegen);
       if (incoming.activeCooldownLeft > 0) incoming.activeCooldownLeft -= 1;
+      if (econ.isTaxDay && econ.taxIncome > 0 && incoming.isHuman && !leagueReviewRankings) {
+        triggerCoins(econ.taxIncome, nextIdx, undefined, `💰 稅收 +₽${econ.taxIncome}`);
+      }
 
       // Passive Gym Garrison training & healing (EXP + Auto-Evolution + Heal + Hotspring Shield)!
       const { evolved: garrisonEvolved } = tickGymGarrisons(next, incoming);
@@ -408,24 +422,27 @@ export default function App() {
         return;
       }
 
+      // Show League Review modal after Seat 1 settlement completes!
+      if (leagueReviewRankings) {
+        next.turnPhase = 'resolving';
+        next.modal = { type: 'leagueReview', round: next.round - 1, rankings: leagueReviewRankings };
+        sfx.playFanfare();
+        setState(next);
+        return;
+      }
+
       if (garrisonEvolved.length > 0) {
         flashBanner(`✨ 道館駐守的【${garrisonEvolved[0].monName}】修煉進化了！`);
       }
 
-      // Snorlax skip turn!
+      // Snorlax skip turn! Lock turnPhase='resolving' so neither Human nor AI can roll, then advance cleanly!
       if (incoming.skipTurn) {
         incoming.skipTurn = false;
+        next.turnPhase = 'resolving';
         next.logs.unshift(`😴 ${incoming.name} 陪卡比獸睡午覺，本回合休息一次！`);
-        flashBanner(`😴 ${incoming.name} 本回合休息一次！`);
-        next.turnPhase = 'ready';
+        flashBanner(`😴 ${incoming.name} 陪卡比獸睡午覺・休息一次！`);
         setState(next);
-        window.setTimeout(() => {
-          setState((cur) => {
-            if (!cur) return cur;
-            advanceTurn(cur);
-            return cur;
-          });
-        }, 1200);
+        window.setTimeout(() => advanceTurn(next), 1500);
         return;
       }
 
@@ -637,7 +654,7 @@ export default function App() {
             next.ownedFamilies[sp.familyId] = player.id;
             registerSpecies(next, spId, player.id);
             player.pokemon.push(createOwnedPokemon(spId, 4 + Math.floor(next.round / 4), { round: next.round }));
-            next.logs.unshift(`🔴 ${player.name} 在${node.name}收服了全場唯一的【${sp.name}】！`);
+            next.logs.unshift(`🔴 ${player.name} 收服了【${sp.name}】！`);
             flashBanner(`🔴 ${player.name} 收服了【${sp.name}】！`);
           } else {
             next.logs.unshift(`🌿 ${player.name} 探索了${node.name}。`);
@@ -730,12 +747,30 @@ export default function App() {
           if (eff.moneyDelta) player.money += eff.moneyDelta;
           if (eff.energyDelta) player.energy = Math.min(player.maxEnergy, player.energy + eff.energyDelta);
           if (player.trainerId === 'sabrina') player.energy = Math.min(player.maxEnergy, player.energy + 25);
-          if (eff.expAll) grantTeamExp(player, eff.expAll);
+          if (eff.expAll) {
+            const { evolved } = grantTeamExp(player, eff.expAll);
+            for (const ev of evolved) registerSpecies(next, ev.toId, player.id);
+          }
           if (eff.healAll) player.pokemon.forEach((m) => (m.hp = m.maxHp));
-          if (eff.mewClue && !player.hasMew) player.mewClues = Math.min(3, player.mewClues + 1);
+          if (eff.grantItem && eff.grantCount) {
+            (player.inventory[eff.grantItem] as number) += eff.grantCount;
+          }
+          if (eff.grantItem2 && eff.grantCount2) {
+            (player.inventory[eff.grantItem2] as number) += eff.grantCount2;
+          }
+          if (eff.mewClue) {
+            if (!player.hasMew && player.mewClues < 3) {
+              player.mewClues = Math.min(3, player.mewClues + 1);
+            } else {
+              player.energy = Math.min(player.maxEnergy, player.energy + 80);
+              grantTeamExp(player, 100);
+            }
+          }
           if (eff.skipTurn) player.skipTurn = true;
           if (eff.extraRoll) player.freeRollNext = true;
-          if (eff.teleportNodeId !== undefined) player.nodeId = eff.teleportNodeId;
+          if (eff.teleportNodeId !== undefined) {
+            player.nodeId = findSafeTeleportNode(next.players, eff.teleportNodeId, player.id);
+          }
           next.logs.unshift(`🎲 ${player.name} 觸發命運【${card.title}】：${eff.summary}`);
           flashBanner(`🎲 ${player.name}：${card.title}`);
           setState(next);
@@ -920,6 +955,9 @@ export default function App() {
     const next = cloneState(state);
     const pl = next.players[next.turnIndex];
     let kind: DiceKind = next.selectedDice;
+    if (!pl.isHuman && pl.inventory.greatDice > 0 && Math.random() < 0.45) {
+      kind = 'great';
+    }
 
     if (kind === 'great') {
       if (pl.inventory.greatDice > 0) pl.inventory.greatDice -= 1;
@@ -1069,9 +1107,11 @@ export default function App() {
         pl.energy = Math.min(pl.maxEnergy, pl.energy + 30);
         break;
       case 'lance':
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 110);
+        pl.money += 900;
+        triggerCoins(900, next.turnIndex);
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
         pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), shieldPierce: 0.5 };
-        subBadge = '破盾 50%・+110⚡';
+        subBadge = '+₽900・破盾 50%・+80⚡';
         break;
     }
 
@@ -1129,7 +1169,7 @@ export default function App() {
             />
           </div>
           <div className="mt-2 text-lg font-black text-slate-900">
-            預載關都地圖與漫畫圖庫… {loadPct}%
+            載入中… {loadPct}%
           </div>
         </div>
       </div>
@@ -1169,9 +1209,7 @@ export default function App() {
       <div className="portrait-warning fixed inset-0 z-[100] flex-col items-center justify-center bg-emerald-950/95 p-8 text-center text-white">
         <div className="text-6xl mb-4 animate-bounce">📱🔄</div>
         <h2 className="text-2xl font-black text-amber-300">請將手機轉為橫屏遊玩！</h2>
-        <p className="mt-2 text-sm text-emerald-100">
-          橫屏能完整瀏覽關都 2.5D 微縮世界地圖與熱血戰鬥舞台喔！
-        </p>
+        <p className="mt-2 text-sm text-emerald-100">旋轉至橫屏即可遊玩</p>
       </div>
 
       {/* FULL-SCREEN HAND-DRAWN MANGA RICHMAN-4 KANTO BOARD */}
@@ -1741,7 +1779,7 @@ export default function App() {
                       🛡️ 選擇應戰寶可夢 ({defPickUids.length}/{maxPick})
                     </span>
                     <span className="text-xs font-black text-emerald-700">
-                      {mode !== 'duel' && defPickUids.length < 5 ? '不足 5 隻將自動補 60% 分身' : '已滿編'}
+                      {mode !== 'duel' && defPickUids.length < 5 ? '未滿 5 隻補分身' : '已滿編'}
                     </span>
                   </div>
                   <div className="flex gap-2.5 overflow-x-auto py-1">
@@ -1960,7 +1998,7 @@ export default function App() {
               <div className="bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-6 py-4 text-white border-b-4 border-slate-950">
                 <div className="n-stroke text-3xl font-black">⚔️ 狹路相逢！1v1 單挑！</div>
                 <div className="mt-1 text-sm font-black text-amber-100">
-                  敗者付出 15% 現金（上限 ₽1,800）並退後一格・點擊更換出戰寶可夢！
+                  敗者付 15%（上限 ₽1,800）並退一格
                 </div>
               </div>
 
@@ -2240,6 +2278,22 @@ export default function App() {
               return;
             }
             if (choiceOutcome === 'risk') {
+              if (card.id === 'magikarp_salesman') {
+                pl.money -= 500;
+                if (Math.random() < 0.6) {
+                  pl.money += 1400;
+                  pl.inventory.ultraDice += 1;
+                  triggerCoins(900, next.turnIndex);
+                  triggerConfetti();
+                  sfx.playFanfare();
+                  flashBanner('🎉 開出特獎！淨賺 ₽900 ＋ 金色骰 ×1！');
+                } else {
+                  triggerCoins(-500, next.turnIndex);
+                  flashBanner('💦 裡面只有鯉魚王貼紙…損失 ₽500！');
+                }
+                advanceTurn(next);
+                return;
+              }
               if (Math.random() < 0.6) {
                 pl.money += 1500;
                 pl.energy = Math.min(pl.maxEnergy, pl.energy + 100);
@@ -2248,9 +2302,9 @@ export default function App() {
                 sfx.playFanfare();
                 flashBanner('🎉 大贏特贏！獲得 ₽1,500 ＋ 100⚡！');
               } else {
-                pl.money -= 550;
-                triggerCoins(-550, next.turnIndex);
-                flashBanner('💦 運氣差了一點，損失 ₽550！');
+                pl.money -= 600;
+                triggerCoins(-600, next.turnIndex);
+                flashBanner('💦 猜拳落敗，損失 ₽600！');
               }
               advanceTurn(next);
               return;
@@ -2271,11 +2325,19 @@ export default function App() {
             if (eff.grantItem && eff.grantCount) {
               (pl.inventory[eff.grantItem] as number) += eff.grantCount;
             }
-            if (eff.mewClue && !pl.hasMew) {
-              pl.mewClues = Math.min(3, pl.mewClues + 1);
+            if (eff.grantItem2 && eff.grantCount2) {
+              (pl.inventory[eff.grantItem2] as number) += eff.grantCount2;
+            }
+            if (eff.mewClue) {
+              if (!pl.hasMew && pl.mewClues < 3) {
+                pl.mewClues = Math.min(3, pl.mewClues + 1);
+              } else {
+                pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
+                eff.expAll = (eff.expAll || 0) + 100;
+              }
             }
             if (eff.teleportNodeId !== undefined) {
-              pl.nodeId = eff.teleportNodeId;
+              pl.nodeId = findSafeTeleportNode(next.players, eff.teleportNodeId, pl.id);
             }
             if (eff.skipTurn) pl.skipTurn = true;
             if (eff.extraRoll) pl.freeRollNext = true;
@@ -2615,9 +2677,21 @@ export default function App() {
                 );
               })}
               <button
-                onClick={() =>
-                  setState((s) => (s ? { ...s, modal: null, turnPhase: 'ready' } : s))
-                }
+                onClick={() => {
+                  const next = cloneState(state);
+                  next.modal = null;
+                  const incoming = next.players[next.turnIndex];
+                  if (incoming.skipTurn) {
+                    incoming.skipTurn = false;
+                    next.turnPhase = 'resolving';
+                    flashBanner(`😴 ${incoming.name} 陪卡比獸睡午覺・休息一次！`);
+                    setState(next);
+                    window.setTimeout(() => advanceTurn(next), 1500);
+                  } else {
+                    next.turnPhase = 'ready';
+                    setState(next);
+                  }
+                }}
                 className="n-btn mt-3 w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-base font-black text-white cursor-pointer"
               >
                 <span className="n-stroke-sm">繼續</span>

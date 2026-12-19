@@ -154,10 +154,10 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   const gymDefMult =
     context.mode === 'siege' || context.mode === 'team'
       ? context.gymLevel === 3
-        ? 1.32
+        ? 1.38
         : context.gymLevel === 2
-          ? 1.2
-          : 1.1
+          ? 1.25
+          : 1.15
       : 1.0;
   const dojoAtkMult = context.gymSpec === 'dojo' ? 1.18 : 1.0;
   const lanceSiegeBonus =

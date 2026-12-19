@@ -40,10 +40,10 @@ export const LANCE_FLYING_IDS = new Set([
 export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
   const sp = POKEMON_BY_ID[mon.speciesId];
   const lvScale = 1 + (mon.level - 1) * 0.055;
-  const cloneScale = mon.isClone ? 0.6 : 1.0;
+  const cloneScale = mon.isClone ? 0.85 : 1.0;
   let atk = sp.atk * lvScale * cloneScale;
   let def = sp.def * lvScale * cloneScale;
-  let spd = sp.spd * (mon.isClone ? 0.85 : 1.0);
+  let spd = sp.spd * (mon.isClone ? 0.92 : 1.0);
 
   if (mon.equippedItem === 'expertBelt') atk *= 1.15;
   if (mon.equippedItem === 'lifeOrb') atk *= 1.25;
@@ -63,7 +63,7 @@ export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
     atk *= 1.15;
     def *= 1.15;
   } else if (trainerId === 'cynthia') {
-    atk *= 1.06;
+    atk *= 1.04;
   } else if (trainerId === 'ash' && mon.hp < mon.maxHp * 0.6) {
     atk *= 1.12;
   }
@@ -499,29 +499,35 @@ export function calcClashFine(loserMoney: number): number {
   return Math.min(1800, Math.max(150, Math.round(loserMoney * 0.15)));
 }
 
+export const TAX_INTERVAL_ROUNDS = 3;
+
 export function calculateTurnEconomy(
   state: GameState,
   player: PlayerState,
-): { taxIncome: number; upkeepCost: number; netDelta: number; energyRegen: number } {
+  taxIntervalRounds: number = TAX_INTERVAL_ROUNDS,
+): { taxIncome: number; upkeepCost: number; netDelta: number; energyRegen: number; isTaxDay: boolean } {
+  const isTaxDay = taxIntervalRounds <= 1 || state.round % taxIntervalRounds === 0;
   let taxIncome = 0;
   let gymCount = 0;
   for (const prop of Object.values(state.properties)) {
     if (prop.ownerId === player.id) {
       const node = NODE_BY_ID[prop.nodeId];
-      const baseTax = Math.round((node.baseTax || 180) * 0.72);
-      const lvMult = prop.level === 3 ? 2.2 : prop.level === 2 ? 1.5 : 1;
-      const marketMult = prop.specialization === 'market' ? 1.45 : 1;
-      taxIncome += Math.round(baseTax * lvMult * marketMult);
+      if (isTaxDay) {
+        const baseTax = Math.round((node.baseTax || 180) * 0.72);
+        const lvMult = prop.level === 3 ? 2.2 : prop.level === 2 ? 1.5 : 1;
+        const marketMult = prop.specialization === 'market' ? 1.45 : 1;
+        taxIncome += Math.round(baseTax * lvMult * marketMult);
+      }
       if (node.type === 'gym') gymCount += 1;
     }
   }
-  // Balanced Pokémon upkeep (Cynthia's elite squad gets 50% upkeep discount so strong Pokémon aren't penalized!)
+  // Balanced Pokémon upkeep (Cynthia's elite squad gets 35% upkeep discount)
   let pokeUpkeep = 0;
   for (const m of player.pokemon) {
     const sp = POKEMON_BY_ID[m.speciesId];
     let cost = getUpkeepByTier(sp.tier);
     if (m.isStarter) cost = Math.round(cost * 0.5);
-    if (player.trainerId === 'cynthia') cost = Math.round(cost * 0.5);
+    if (player.trainerId === 'cynthia') cost = Math.round(cost * 0.65);
     pokeUpkeep += cost;
   }
   const ownedCount = Object.values(state.properties).filter((p) => p.ownerId === player.id).length;
@@ -536,6 +542,7 @@ export function calculateTurnEconomy(
     upkeepCost,
     netDelta: taxIncome - upkeepCost,
     energyRegen,
+    isTaxDay,
   };
 }
 
@@ -677,10 +684,10 @@ export function buildGymDefenseSquad(
   const gymHpMult =
     targetSize === 5 && prop
       ? prop.level === 3
-        ? 1.32
+        ? 1.42
         : prop.level === 2
-          ? 1.2
-          : 1.1
+          ? 1.28
+          : 1.15
       : 1.0;
 
   const squad: OwnedPokemon[] = chosenReal.map((m) => ({
@@ -689,7 +696,7 @@ export function buildGymDefenseSquad(
     hp: Math.max(20, Math.round(m.hp * gymHpMult)),
   }));
 
-  // Leader template for 60% hologram clones (first garrisoned, or owner's strongest accompanying leader)
+  // Leader template for 85% hologram clones (first garrisoned, or owner's strongest accompanying leader)
   const leader =
     chosenReal[0] ||
     garrison[0] ||
@@ -698,7 +705,7 @@ export function buildGymDefenseSquad(
     )[0];
 
   if (targetSize === 1 && squad.length === 0 && leader) {
-    const cHp = Math.max(30, Math.round(leader.maxHp * 0.6 * gymHpMult));
+    const cHp = Math.max(30, Math.round(leader.maxHp * 0.85 * gymHpMult));
     squad.push({
       ...leader,
       uid: `clone_${nodeId}_0`,
@@ -707,11 +714,11 @@ export function buildGymDefenseSquad(
       hp: cHp,
     });
   } else if (targetSize === 5 && leader) {
-    // Fill remaining slots up to 5 with 60% hologram clones (clones do NOT trigger Type Bonds!)
+    // Fill remaining slots up to 5 with 85% hologram clones (clones do NOT trigger Type Bonds!)
     let cloneIdx = 0;
     while (squad.length < 5) {
       cloneIdx += 1;
-      const cHp = Math.max(30, Math.round(leader.maxHp * 0.6 * gymHpMult));
+      const cHp = Math.max(30, Math.round(leader.maxHp * 0.85 * gymHpMult));
       squad.push({
         ...leader,
         uid: `clone_${nodeId}_${cloneIdx}`,
@@ -787,7 +794,7 @@ export function resolveHeadlessAutoChess(
 
   const atkBonds = evaluateBonds(atkMons);
   const defBonds = evaluateBonds(defMons);
-  const gymDefMult = prop ? (prop.level === 3 ? 1.32 : prop.level === 2 ? 1.2 : 1.1) : 1.0;
+  const gymDefMult = prop ? (prop.level === 3 ? 1.38 : prop.level === 2 ? 1.25 : 1.15) : 1.0;
   const dojoMult = prop?.specialization === 'dojo' ? 1.18 : 1.0;
   const lanceBonus = attacker.trainerId === 'lance' ? 0.15 : 0;
   const atkDmgMult = 1 + (attacker.nextBattleBuff?.dmgBonus || 0) + lanceBonus;

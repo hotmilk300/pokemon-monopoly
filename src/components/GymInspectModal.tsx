@@ -38,7 +38,7 @@ export const GymInspectModal: React.FC<GymInspectModalProps> = ({ state, nodeId,
           ? './assets/buildings/inn.png'
           : './assets/buildings/house.png';
 
-  const defBonusPct = prop.level === 3 ? 32 : prop.level === 2 ? 20 : 10;
+  const defBonusPct = prop.level === 3 ? 38 : prop.level === 2 ? 25 : 15;
 
   return (
     <div

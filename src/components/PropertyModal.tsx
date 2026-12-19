@@ -347,7 +347,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
                       🛡️ 駐守陣容 ({currentGarrison.length}/5)　CP {calcTeamCP(currentGarrison, player.trainerId)}
                     </span>
                     <span className="rounded-full bg-white px-3 py-0.5 text-xs font-black text-slate-700 border border-emerald-300">
-                      點擊調度（隨行剩 {partyMons.length} 隻）
+                      隨行 {partyMons.length} 隻
                     </span>
                   </div>
                   <div className="flex gap-2 overflow-x-auto py-1">
@@ -584,7 +584,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950/75 px-3 py-2 text-xs font-black">
                       <div className="flex items-center gap-2">
                         <span className="text-sm text-amber-300">
-                          {sp.name}{inspectedEnemy.isClone ? ' (分身60%)' : ''}
+                          {sp.name}{inspectedEnemy.isClone ? ' (分身)' : ''}
                         </span>
                         <span className="rounded-full px-2 py-0.5 text-[10px] text-white" style={{ background: tMeta.color }}>
                           {tMeta.name}

@@ -267,6 +267,11 @@ export interface EventCard {
       'pokeBall' | 'greatBall' | 'ultraBall' | 'razzBerry' | 'goldenRazz' | 'greatDice' | 'ultraDice' | 'substituteDoll' | 'smokeBall' | 'energyDrink'
     >;
     grantCount?: number;
+    grantItem2?: keyof Pick<
+      Inventory,
+      'pokeBall' | 'greatBall' | 'ultraBall' | 'razzBerry' | 'goldenRazz' | 'greatDice' | 'ultraDice' | 'substituteDoll' | 'smokeBall' | 'energyDrink'
+    >;
+    grantCount2?: number;
     mewClue?: boolean;
     teleportNodeId?: number;
     skipTurn?: boolean;
