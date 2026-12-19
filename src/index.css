@@ -504,13 +504,13 @@
   .top-turn { padding: 4px 10px; border-width: 3px; border-radius: 14px; }
   .top-turn span { font-size: 15px; }
   .top-menu { gap: 6px; }
-  .top-menu-btn { width: 40px; height: 40px; border-width: 3px; border-radius: 13px; }
-  .top-menu-btn svg { width: 22px; height: 22px; }
+  .top-menu-btn { width: 36px; height: 36px; border-width: 3px; border-radius: 13px; }
+  .top-menu-btn svg { width: 20px; height: 20px; }
 
   /* ---- main board: bottom player HUD (was ~110px, target ~76px) ---- */
   .hud-bar { gap: 8px; padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
   .hud-card { gap: 8px; padding: 6px 8px; border-radius: 14px; }
-  .hud-avatar { width: 54px !important; height: 54px !important; margin-top: 0 !important; border-width: 2.5px; }
+  .hud-avatar { width: 48px !important; height: 48px !important; margin-top: 0 !important; border-width: 2.5px; }
   .hud-badge-p { top: -9px; left: 6px; font-size: 10px; padding: 0 6px; }
   .hud-badge-active { top: -9px; right: 6px; font-size: 9px; padding: 0 6px; letter-spacing: .04em; }
   .hud-name-row { padding-bottom: 2px; padding-right: 54px; } /* ACTIVE never covers name */
@@ -521,14 +521,14 @@
   .hud-stats > span { padding: 0 2px; gap: 3px; min-width: 0; }
 
   /* ---- action dock + minimap follow the shorter HUD ---- */
-  .action-dock { bottom: 86px; right: 92px; gap: 6px; }
+  .action-dock { bottom: 78px; right: 84px; gap: 5px; }
   .dock-row button { padding: 5px 12px; font-size: 14px; border-radius: 13px; }
-  .dice-btn { width: 52px; height: 52px; border-width: 3px; border-radius: 14px; }
-  .roll-btn { height: 52px; padding: 0 20px; border-radius: 14px; }
-  .roll-btn span:last-child { font-size: 24px; }
-  .minimap-wrap { bottom: 86px; right: max(8px, env(safe-area-inset-right)); }
-  .minimap-canvas { width: 72px; height: 72px; }
-  .fork-prompt { bottom: 92px; padding: 10px 16px; }
+  .dice-btn { width: 48px; height: 48px; border-width: 3px; border-radius: 14px; }
+  .roll-btn { height: 48px; padding: 0 18px; border-radius: 14px; }
+  .roll-btn span:last-child { font-size: 22px; }
+  .minimap-wrap { bottom: 78px; right: max(8px, env(safe-area-inset-right)); }
+  .minimap-canvas { width: 64px; height: 64px; }
+  .fork-prompt { bottom: 84px; padding: 10px 16px; }
 
   /* ---- setup / start screen ---- */
   .setup-header { padding: 5px 12px; gap: 8px; flex-wrap: nowrap; }

@@ -107,13 +107,17 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
 
   // Camera (smooth follow in Richman-4 comfortable scale ~0.95, or full-island overview!)
   const firstNode = NODE_BY_ID[state.players[state.turnIndex]?.nodeId ?? 0] || NODE_BY_ID[0];
+  // Phone landscape (matches the max-height:520px CSS media): start zoomed
+  // out so the board reads as a map, not a close-up. Desktop unchanged.
+  const phoneLandscape = typeof window !== 'undefined' && window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+  const initialZoom = phoneLandscape ? Math.max(0.5, Math.min(0.66, window.innerWidth / 1550)) : 0.96;
   const camRef = useRef({
     x: firstNode.x,
     y: firstNode.y,
     targetX: firstNode.x,
     targetY: firstNode.y,
-    zoom: 0.96,
-    targetZoom: 0.96,
+    zoom: initialZoom,
+    targetZoom: initialZoom,
     manualUntil: 0,
   });
 
@@ -198,7 +202,13 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         cam.targetY = BOARD_H / 2;
         cam.targetZoom = Math.max(0.38, fitZoom);
       } else if (Date.now() > cam.manualUntil) {
-        cam.targetZoom = Math.max(0.82, Math.min(1.12, vw / 1320));
+        // Phone landscape: the 0.82 floor made the map a close-up and the
+        // HUD covered most of it. ~0.59 at 915px wide shows ~1.4x more
+        // board each way; desktop formula untouched.
+        const phone = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+        cam.targetZoom = phone
+          ? Math.max(0.5, Math.min(0.66, vw / 1550))
+          : Math.max(0.82, Math.min(1.12, vw / 1320));
       }
 
       cam.x += (cam.targetX - cam.x) * 0.12;
@@ -1049,7 +1059,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const next = Math.max(0.42, Math.min(1.35, camRef.current.targetZoom - e.deltaY * 0.0007));
+    const next = Math.max(0.36, Math.min(1.35, camRef.current.targetZoom - e.deltaY * 0.0007));
     camRef.current.targetZoom = next;
     camRef.current.manualUntil = Date.now() + 6000;
     setOverview(next < 0.56);
