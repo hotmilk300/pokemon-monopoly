@@ -81,7 +81,7 @@ export const TRAINERS: TrainerDef[] = [
     lightColor: '#FFFDE7',
     partnerId: 443, // 圓陸鯊 (小孩指定必有!)
     passiveName: '冠軍氣場',
-    passiveDesc: '開局菁英 4 隻・全隊攻 +4%・維護費 -35%・收服 +12%',
+    passiveDesc: '開局菁英 4 隻・全隊攻 +4%・維護費 -20%・收服 +12%',
     activeName: '龍星覺醒',
     activeDesc: '下場戰鬥全隊傷害 +30%＋80⚡',
     activeCooldown: 5,

@@ -238,6 +238,78 @@ export interface ItemDef {
   color: string;
 }
 
+export type AiDifficulty = 'easy' | 'normal' | 'hard';
+
+export interface EventOutcome {
+  moneyDelta?: number;
+  energyDelta?: number;
+  expAll?: number;
+  healAll?: boolean;
+  grantItem?: keyof Pick<
+    Inventory,
+    | 'pokeBall'
+    | 'greatBall'
+    | 'ultraBall'
+    | 'razzBerry'
+    | 'goldenRazz'
+    | 'greatDice'
+    | 'ultraDice'
+    | 'remoteDice'
+    | 'rareCandy'
+    | 'siegeHorn'
+    | 'fortressShield'
+    | 'roadblock'
+    | 'bitterHerb'
+    | 'substituteDoll'
+    | 'smokeBall'
+    | 'energyDrink'
+    | 'potion'
+  >;
+  grantCount?: number;
+  grantItem2?: keyof Pick<
+    Inventory,
+    | 'pokeBall'
+    | 'greatBall'
+    | 'ultraBall'
+    | 'razzBerry'
+    | 'goldenRazz'
+    | 'greatDice'
+    | 'ultraDice'
+    | 'remoteDice'
+    | 'rareCandy'
+    | 'siegeHorn'
+    | 'fortressShield'
+    | 'roadblock'
+    | 'bitterHerb'
+    | 'substituteDoll'
+    | 'smokeBall'
+    | 'energyDrink'
+    | 'potion'
+  >;
+  grantCount2?: number;
+  mewClue?: boolean;
+  teleportNodeId?: number;
+  skipTurn?: boolean;
+  extraRoll?: boolean;
+  summary: string;
+}
+
+export interface EventVariant {
+  tag: string; // e.g. '🌟 大吉' | '🎲 趣聞' | '💦 突發'
+  description: string;
+  choices?: {
+    label: string;
+    sublabel: string;
+    outcome: 'safe' | 'risk' | 'pay' | 'fight';
+  }[];
+  effect: (ctx: {
+    money: number;
+    energy: number;
+    hasPokemon: boolean;
+    isRocket: boolean;
+  }) => EventOutcome;
+}
+
 export interface EventCard {
   id: string;
   title: string;
@@ -258,27 +330,8 @@ export interface EventCard {
     energy: number;
     hasPokemon: boolean;
     isRocket: boolean;
-  }) => {
-    moneyDelta?: number;
-    energyDelta?: number;
-    expAll?: number;
-    healAll?: boolean;
-    grantItem?: keyof Pick<
-      Inventory,
-      'pokeBall' | 'greatBall' | 'ultraBall' | 'razzBerry' | 'goldenRazz' | 'greatDice' | 'ultraDice' | 'substituteDoll' | 'smokeBall' | 'energyDrink'
-    >;
-    grantCount?: number;
-    grantItem2?: keyof Pick<
-      Inventory,
-      'pokeBall' | 'greatBall' | 'ultraBall' | 'razzBerry' | 'goldenRazz' | 'greatDice' | 'ultraDice' | 'substituteDoll' | 'smokeBall' | 'energyDrink'
-    >;
-    grantCount2?: number;
-    mewClue?: boolean;
-    teleportNodeId?: number;
-    skipTurn?: boolean;
-    extraRoll?: boolean;
-    summary: string;
-  };
+  }) => EventOutcome;
+  variants: [EventVariant, EventVariant, EventVariant];
 }
 
 export type BattleMode = 'duel' | 'team' | 'siege' | 'boss' | 'clash';
@@ -334,7 +387,7 @@ export type ActiveModal =
   | { type: 'safari'; nodeId: number; candidateIds: number[] }
   | { type: 'shop'; nodeId: number }
   | { type: 'trade'; nodeId: number }
-  | { type: 'event'; nodeId: number; card: EventCard }
+  | { type: 'event'; nodeId: number; card: EventCard; variantIdx?: number }
   | { type: 'battle'; context: ActiveBattleContext }
   | { type: 'leagueReview'; round: number; rankings: { playerId: string; score: number; bonus: number }[] }
   | { type: 'evolution'; playerId: string; fromId: number; toId: number; monName: string }
@@ -354,6 +407,7 @@ export interface FloatingToast {
 export interface GameConfig {
   maxRounds: number; // 0 = endless
   battleSpeed: 1 | 2;
+  aiDifficulty?: AiDifficulty;
   players: { trainerId: TrainerId; isHuman: boolean }[];
 }
 

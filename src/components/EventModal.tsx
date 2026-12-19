@@ -5,14 +5,26 @@ import { EventCard, PlayerState } from '../types/game';
 
 interface EventModalProps {
   card: EventCard;
+  variantIdx?: number;
   player: PlayerState;
   onResolve: (choiceOutcome?: 'safe' | 'risk') => void;
 }
 
-export const EventModal: React.FC<EventModalProps> = ({ card, player, onResolve }) => {
+export const EventModal: React.FC<EventModalProps> = ({
+  card,
+  variantIdx = 0,
+  player,
+  onResolve,
+}) => {
   const [busy, setBusy] = useState(false);
 
-  const preview = card.effect({
+  const variant = card.variants?.[variantIdx] || card.variants?.[0];
+  const activeDesc = variant ? variant.description : card.description;
+  const activeChoices = variant ? variant.choices : card.choices;
+  const activeEffect = variant ? variant.effect : card.effect;
+  const variantTag = variant?.tag || `${card.emoji} 命運事件`;
+
+  const preview = activeEffect({
     money: player.money,
     energy: player.energy,
     hasPokemon: player.pokemon.length > 0,
@@ -33,9 +45,9 @@ export const EventModal: React.FC<EventModalProps> = ({ card, player, onResolve 
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-slate-950/20" />
 
-          {/* Top-Left Category Pill */}
+          {/* Top-Left Variant Tag Pill (Shows which of the 3 differential twists rolled!) */}
           <div className="absolute left-3 top-3 rounded-full border-3 border-slate-950 bg-amber-300 px-3 py-0.5 text-xs font-black text-slate-950 shadow-[2px_2px_0_#0f172a]">
-            {card.emoji} 命運事件
+            {variantTag}
           </div>
 
           {/* Featured Pokémon Pop-In for Events Sharing a Scene Backdrop */}
@@ -56,9 +68,9 @@ export const EventModal: React.FC<EventModalProps> = ({ card, player, onResolve 
         </div>
 
         <div className="flex flex-col items-center p-4 sm:p-5">
-          <p className="text-sm font-black text-slate-700 leading-snug">{card.description}</p>
+          <p className="text-sm font-black text-slate-700 leading-snug">{activeDesc}</p>
 
-          {!card.choices ? (
+          {!activeChoices ? (
             <>
               <div className="mt-3 w-full rounded-2xl border-3 border-slate-950 bg-amber-200/90 px-4 py-2.5 text-base font-black text-slate-950 shadow-[3px_3px_0_#0f172a]">
                 {preview.summary}
@@ -75,7 +87,7 @@ export const EventModal: React.FC<EventModalProps> = ({ card, player, onResolve 
             </>
           ) : (
             <div className="mt-3.5 grid w-full grid-cols-1 gap-2.5">
-              {card.choices.map((ch) => (
+              {activeChoices.map((ch) => (
                 <button
                   key={ch.label}
                   disabled={busy}

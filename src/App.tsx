@@ -37,6 +37,7 @@ import {
   calcDollHeistChance,
   calcFairTradeChance,
   calcPokemonCP,
+  calcTeamCP,
   calculatePlayerTotalScore,
   calculatePropertyToll,
   calculateTurnEconomy,
@@ -44,6 +45,7 @@ import {
   createFinalBossSquad,
   createNewGame,
   createOwnedPokemon,
+  evaluateBonds,
   getGarrisonPokemon,
   getPartyPokemon,
   getPrevNodeId,
@@ -51,14 +53,17 @@ import {
   getUnownedBaseCount,
   grantTeamExp,
   isPokemonGarrisoned,
+  migrateSaveState,
   pickBestTeamUids,
   pickSafariCandidates,
   pickWildBaseSpecies,
   resolveHeadlessAutoChess,
+  resolveHeadlessBossBattle,
   rollDiceValue,
   tickGymGarrisons,
 } from './engine/gameLogic';
 import {
+  AiDifficulty,
   BattleMode,
   DiceKind,
   EventCard,
@@ -125,6 +130,49 @@ function findSafeTeleportNode(
     candidate = NODE_BY_ID[candidate]?.next[0] ?? candidate;
   }
   return candidate;
+}
+
+// Strategic fork evaluation for Normal / Hard AI (looks 5 tiles ahead down each branch!)
+function pickAiForkChoice(
+  state: GameState,
+  player: PlayerState,
+  options: number[],
+  diff: AiDifficulty,
+): number {
+  if (diff === 'easy' || options.length <= 1) {
+    return options[Math.floor(Math.random() * options.length)];
+  }
+  let bestOpt = options[0];
+  let bestScore = -999;
+  for (const startId of options) {
+    let score = 0;
+    let cur = startId;
+    for (let step = 0; step < 5; step++) {
+      const n = NODE_BY_ID[cur];
+      if (!n) break;
+      const prop = state.properties[cur];
+      if (n.type === 'gym' || n.type === 'town') {
+        if (!prop?.ownerId && player.money >= (n.basePrice || 1200) + 500) score += n.type === 'gym' ? 38 : 20;
+        else if (prop?.ownerId === player.id && prop.level < 3) score += 16;
+        else if (prop?.ownerId && prop.ownerId !== player.id) score -= 18 * prop.level;
+      } else if (n.type === 'safari' && player.money >= 1400) {
+        score += 24;
+      } else if (n.type === 'shrine' && !player.hasMew && !state.ownedFamilies[151]) {
+        score += diff === 'hard' ? 28 : 18;
+      } else if (n.type === 'mart' && player.money >= 2400) {
+        score += 15;
+      } else if (n.type === 'trade' && diff === 'hard') {
+        score += 12;
+      }
+      cur = n.next[0];
+    }
+    if (diff === 'normal') score += Math.random() * 14;
+    if (score > bestScore) {
+      bestScore = score;
+      bestOpt = startId;
+    }
+  }
+  return bestOpt;
 }
 
 function applyGymGarrison(
@@ -362,22 +410,12 @@ export default function App() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as GameState;
-      if (parsed && parsed.players?.length === 4) {
-        parsed.modal = null;
-        parsed.turnPhase = 'ready';
-        if (!parsed.registeredSpecies) {
-          parsed.registeredSpecies = {};
-          for (const pl of parsed.players) {
-            for (const m of pl.pokemon) {
-              parsed.registeredSpecies[m.speciesId] = pl.id;
-            }
-          }
-        }
-        for (const pl of parsed.players) {
-          if (pl.inventory.bitterHerb === undefined) pl.inventory.bitterHerb = 0;
-        }
-        setState(parsed);
+      const migrated = migrateSaveState(JSON.parse(raw));
+      if (migrated) {
+        setState(migrated);
+      } else {
+        localStorage.removeItem(SAVE_KEY);
+        setHasSaved(false);
       }
     } catch {
       localStorage.removeItem(SAVE_KEY);
@@ -449,12 +487,14 @@ export default function App() {
             .filter((p) => !p.bankrupt)
             .map((p) => ({ playerId: p.id, score: calculatePlayerTotalScore(next, p) }))
             .sort((a, b) => b.score - a.score);
-          const bonuses = [500, 900, 1300, 1800];
+          const bonuses = [250, 450, 650, 900];
+          const energyBonuses = [25, 35, 50, 65];
           leagueReviewRankings = sorted.map((item, rankIdx) => {
             const bonus = bonuses[Math.min(rankIdx, bonuses.length - 1)];
+            const eGain = energyBonuses[Math.min(rankIdx, energyBonuses.length - 1)];
             const pl = next.players.find((p) => p.id === item.playerId)!;
             pl.money += bonus;
-            pl.energy = Math.min(pl.maxEnergy, pl.energy + (rankIdx >= 2 ? 100 : 40));
+            pl.energy = Math.min(pl.maxEnergy, pl.energy + eGain);
             return { ...item, bonus };
           });
         }
@@ -658,25 +698,43 @@ export default function App() {
 
       // Auto-resolve for AI or open rich visual modal for Humans
       if (!player.isHuman) {
-        // AI Landing Logic (fast, readable, character-flavored!)
+        const aiDiff: AiDifficulty = next.config.aiDifficulty || 'normal';
+        // AI Landing Logic (3-tier intelligence: easy / normal / hard!)
         if (node.type === 'gym' || node.type === 'town') {
           const prop = next.properties[nodeId];
           if (!prop.ownerId) {
-            const price = node.basePrice || 1200;
-            if (player.money >= price + 600) {
+            const rawPrice = node.basePrice || 1200;
+            // Fix Bug #3: Misty's 15% Gym discount applies to AI Misty too!
+            const price = node.type === 'gym' && player.trainerId === 'misty' ? Math.round(rawPrice * 0.85) : rawPrice;
+            const reserve = aiDiff === 'hard' ? 350 : aiDiff === 'easy' ? 1100 : 600;
+            if (player.money >= price + reserve) {
               player.money -= price;
               prop.ownerId = player.id;
               prop.acquiredRound = next.round;
+              // Fix Bug #3: Brock's +30% Max Shield Energy applies to AI Brock too!
+              if (node.type === 'gym' && player.trainerId === 'brock') {
+                prop.maxShieldEnergy = Math.round(180 * 1.3);
+              }
               prop.shieldEnergy = prop.maxShieldEnergy;
               if (node.type === 'gym') {
                 const party = getPartyPokemon(player);
                 if (party.length > 1) {
-                  applyGymGarrison(player, prop, [party[party.length - 1].uid]);
+                  const garCnt = aiDiff === 'hard' && party.length >= 5 ? 2 : 1;
+                  const sorted = [...party].sort(
+                    (a, b) => calcPokemonCP(a, player.trainerId) - calcPokemonCP(b, player.trainerId),
+                  );
+                  applyGymGarrison(player, prop, sorted.slice(0, garCnt).map((m) => m.uid));
                 } else {
                   prop.defenderUids = [];
                 }
               } else {
                 prop.defenderUids = [];
+              }
+              // Normal / Hard AI buys regional specialty to sell at Indigo Plateau!
+              if (aiDiff !== 'easy' && node.specialty && player.money >= node.specialty.buyPrice + 850) {
+                player.money -= node.specialty.buyPrice;
+                player.inventory.specialties[node.specialty.id] =
+                  (player.inventory.specialties[node.specialty.id] || 0) + 1;
               }
               next.logs.unshift(`🚩 ${player.name} 佔領了【${node.name}】！`);
               sfx.playConstruction();
@@ -686,13 +744,20 @@ export default function App() {
             }
           } else if (prop.ownerId === player.id) {
             const upPrice = prop.level === 1 ? Math.round((node.basePrice || 1200) * 0.9) : 2200;
-            if (prop.level < 3 && player.money >= upPrice + 1000) {
+            const reserve = aiDiff === 'hard' ? 500 : aiDiff === 'easy' ? 1600 : 1000;
+            // Buy regional specialty if affordable
+            if (aiDiff !== 'easy' && node.specialty && player.money >= node.specialty.buyPrice + 900) {
+              player.money -= node.specialty.buyPrice;
+              player.inventory.specialties[node.specialty.id] =
+                (player.inventory.specialties[node.specialty.id] || 0) + 1;
+            }
+            if (prop.level < 3 && player.money >= upPrice + reserve) {
               player.money -= upPrice;
               prop.level = (prop.level + 1) as 2 | 3;
               prop.maxShieldEnergy += 90;
               prop.shieldEnergy = prop.maxShieldEnergy;
               if (node.type === 'gym' && !prop.specialization) {
-                const specs: GymSpec[] = ['dojo', 'hotspring', 'market'];
+                const specs: GymSpec[] = aiDiff === 'hard' ? ['dojo', 'hotspring'] : ['dojo', 'hotspring', 'market'];
                 prop.specialization = specs[Math.floor(Math.random() * specs.length)];
               }
               next.logs.unshift(`⬆️ ${player.name} 將【${node.name}】升級到 Lv.${prop.level}！`);
@@ -702,18 +767,50 @@ export default function App() {
               return;
             }
           } else {
-            // Enemy property -> City pays toll directly; Gym can battle!
+            // Enemy property -> City pays toll directly; Gym can battle (3-tier AI evaluation!)
             const toll = calculatePropertyToll(next, nodeId, player);
             const ownerIdx = next.players.findIndex((p) => p.id === prop.ownerId);
             const owner = next.players[ownerIdx];
-            const wantFight =
-              node.type === 'gym' &&
-              (TRAINER_BY_ID[player.trainerId].aiStyle === 'aggressive' || player.energy >= 100) &&
-              Math.random() < 0.52;
+
+            // Hard AI uses Smoke Ball to dodge expensive enemy Gym tolls if outgunned!
+            const myAtkMons = pickBestTeamUids(player, 5)
+              .map((u) => player.pokemon.find((m) => m.uid === u))
+              .filter((m): m is NonNullable<typeof m> => Boolean(m));
+            const defPreview = node.type === 'gym' ? buildGymDefenseSquad(next, nodeId, owner, 5) : [];
+            const myCp = calcTeamCP(myAtkMons, player.trainerId);
+            const defCp = calcTeamCP(defPreview, owner.trainerId);
+
+            if (aiDiff === 'hard' && node.type === 'gym' && player.inventory.smokeBall > 0 && toll >= 650 && myCp < defCp * 0.85) {
+              player.inventory.smokeBall -= 1;
+              finishTurnWithBeat(next, { banner: `💨 ${player.name} 丟出煙霧彈閃避過路費！` });
+              return;
+            }
+
+            let wantFight = false;
+            if (node.type === 'gym' && player.energy >= 60) {
+              if (aiDiff === 'easy') {
+                wantFight = Math.random() < 0.2;
+              } else if (aiDiff === 'hard') {
+                // Hard AI calculates real CP matchup + uses Siege Horn if owned!
+                wantFight = myCp >= defCp * 0.86 || (player.inventory.siegeHorn > 0 && player.energy >= 100);
+              } else {
+                wantFight =
+                  (TRAINER_BY_ID[player.trainerId].aiStyle === 'aggressive' || player.energy >= 100) &&
+                  Math.random() < 0.52;
+              }
+            }
+
             if (wantFight && player.energy >= 60) {
-              const mode: BattleMode = player.energy >= 100 && Math.random() < 0.55 ? 'siege' : 'team';
+              const wantSiege =
+                player.energy >= 100 &&
+                (aiDiff === 'hard' ? myCp >= defCp * 0.92 || player.inventory.siegeHorn > 0 : Math.random() < 0.55);
+              const mode: BattleMode = wantSiege ? 'siege' : 'team';
               const eCost = mode === 'siege' ? 100 : 60;
               player.energy -= eCost;
+              if (mode === 'siege' && aiDiff === 'hard' && player.inventory.siegeHorn > 0) {
+                player.inventory.siegeHorn -= 1;
+                player.nextBattleBuff = { ...(player.nextBattleBuff || {}), shieldPierce: 0.5 };
+              }
               // If the defending Gym owner is HUMAN, let them choose their defending Pokémon & fight live!
               if (owner.isHuman) {
                 const atkUids = pickBestTeamUids(player, 5);
@@ -771,6 +868,10 @@ export default function App() {
                 }
               } else {
                 player.winStreak = 0;
+                // Reward successful Gym defense (+1 battleWin + 80 EXP to defender)!
+                owner.battleWins += 1;
+                const { evolved: defEv } = grantTeamExp(owner, 80);
+                for (const ev of defEv) registerSpecies(next, ev.toId, owner.id);
                 if (mode === 'siege') prop.shieldEnergy = res.remainingShield;
                 const marketMult = prop.specialization === 'market' ? 1.2 : 1.0;
                 const fine = Math.round(toll * 1.4 * marketMult);
@@ -870,11 +971,22 @@ export default function App() {
         }
 
         if (node.type === 'mart') {
-          // Real AI Strategic Shopping: Balls + Rare Candy + RPG Held Equipment!
+          // 3-Tier AI Shopping: Easy = Balls only; Normal = Candy/Equip/Balls; Hard = Full Tactical Arsenal!
           const party = getPartyPokemon(player);
           const unequipped = party.find((m) => !m.equippedItem);
-          if (player.money >= 2600 && party.length > 0 && Math.random() < 0.55) {
-            // Buy & eat Rare Candy to power-level & evolve!
+          if (aiDiff === 'hard' && player.money >= 2400 && player.inventory.siegeHorn === 0 && Math.random() < 0.38) {
+            player.money -= 1400;
+            player.inventory.siegeHorn += 1;
+            triggerCoins(-1400, next.turnIndex);
+            finishTurnWithBeat(next, { banner: `📯 ${player.name} 在商店購入【破城號角】！` });
+            return;
+          } else if (aiDiff === 'hard' && player.money >= 2100 && player.inventory.fortressShield === 0 && Math.random() < 0.35) {
+            player.money -= 1000;
+            player.inventory.fortressShield += 1;
+            triggerCoins(-1000, next.turnIndex);
+            finishTurnWithBeat(next, { banner: `🛡️ ${player.name} 在商店購入【固守結界】！` });
+            return;
+          } else if (aiDiff !== 'easy' && player.money >= 2400 && party.length > 0 && Math.random() < 0.55) {
             player.money -= 1500;
             const strongest = [...party].sort(
               (a, b) => calcPokemonCP(b, player.trainerId) - calcPokemonCP(a, player.trainerId),
@@ -888,8 +1000,7 @@ export default function App() {
                 : `🍬 ${player.name} 在商店買了神奇糖果強化夥伴！`,
             });
             return;
-          } else if (player.money >= 2200 && unequipped) {
-            // Buy & equip an RPG combat item!
+          } else if (aiDiff !== 'easy' && player.money >= 2100 && unequipped) {
             const eqChoices = [
               { id: 'lifeOrb', price: 1350, name: '生命寶珠' },
               { id: 'leftovers', price: 1250, name: '吃剩的東西' },
@@ -936,8 +1047,10 @@ export default function App() {
 
         if (node.type === 'fortune') {
           const card = pickNextEventCard(next.usedEventIds);
+          const variantIdx = Math.floor(Math.random() * card.variants.length);
+          const variant = card.variants[variantIdx] || card.variants[0];
           next.usedEventIds = [...next.usedEventIds.slice(-14), card.id];
-          const eff = card.effect({
+          const eff = variant.effect({
             money: player.money,
             energy: player.energy,
             hasPokemon: player.pokemon.length > 0,
@@ -970,9 +1083,9 @@ export default function App() {
           if (eff.teleportNodeId !== undefined) {
             player.nodeId = findSafeTeleportNode(next.players, eff.teleportNodeId, player.id);
           }
-          next.logs.unshift(`🎲 ${player.name} 觸發命運【${card.title}】：${eff.summary}`);
+          next.logs.unshift(`🎲 ${player.name} 觸發命運【${card.title}・${variant.tag}】：${eff.summary}`);
           finishTurnWithBeat(next, {
-            banner: `${card.emoji} ${player.name}：${card.title}`,
+            banner: `${variant.tag}・${player.name}`,
             splash: {
               image: card.illustration,
               pokemonId: card.isCustomArt ? undefined : card.pokemonArtId,
@@ -987,19 +1100,71 @@ export default function App() {
           player.money += 1000;
           const bossCheck = canUnlockFinalBoss(next, player);
           if (bossCheck.unlocked && (player.hasMew || next.round >= 14)) {
-            const winChance = player.hasMew ? 0.72 : 0.35;
-            if (Math.random() < winChance) {
+            // Fix Mechanic #5: Real Auto-Chess Final Boss simulation using actual trained squad, Bonds & Equipment!
+            const wonBoss = resolveHeadlessBossBattle(player);
+            if (wonBoss) {
               next.phase = 'finished';
               next.modal = { type: 'victory', winnerId: player.id, reason: 'boss' };
               setState(next);
               return;
             } else {
+              grantTeamExp(player, 160);
               finishTurnWithBeat(next, { banner: `👑 ${player.name} 挑戰終極魔王惜敗！` });
               return;
             }
           } else {
             finishTurnWithBeat(next, { banner: `👑 ${player.name} 抵達石英高原獲得聯盟加碼 ₽1,000！` });
             return;
+          }
+        }
+
+        // Hard AI actually performs strategic Link Trades to activate Bonds or upgrade CP!
+        if (node.type === 'trade' && aiDiff === 'hard') {
+          const myTradables = player.pokemon.filter((m) => !m.isStarter && !isPokemonGarrisoned(next, m));
+          const curBondCnt = evaluateBonds(player.pokemon).activeBonds.length;
+          let traded = false;
+          for (const rv of next.players) {
+            if (traded || rv.bankrupt || rv.id === player.id) continue;
+            for (const tm of rv.pokemon) {
+              if (tm.isStarter || isPokemonGarrisoned(next, tm) || POKEMON_BY_ID[tm.speciesId]?.isMythical) continue;
+              const myOffer = myTradables.find((mm) => {
+                const ev = calcFairTradeChance(mm, player.trainerId, tm, rv.trainerId, false, false, false);
+                if (ev.chance < 0.45) return false;
+                const after = [...player.pokemon.filter((x) => x.uid !== mm.uid), tm];
+                const newBond = evaluateBonds(after).activeBonds.length > curBondCnt;
+                const betterCp = calcPokemonCP(tm, player.trainerId) > calcPokemonCP(mm, player.trainerId) + 25;
+                return newBond || betterCp;
+              });
+              if (myOffer) {
+                const ev = calcFairTradeChance(myOffer, player.trainerId, tm, rv.trainerId, false, false, false);
+                if (Math.random() < ev.chance) {
+                  const mi = player.pokemon.findIndex((x) => x.uid === myOffer.uid);
+                  const ti = rv.pokemon.findIndex((x) => x.uid === tm.uid);
+                  if (mi >= 0 && ti >= 0) {
+                    const [mOut] = player.pokemon.splice(mi, 1);
+                    const [tOut] = rv.pokemon.splice(ti, 1);
+                    mOut.friendship = 55;
+                    tOut.friendship = 55;
+                    player.pokemon.push(tOut);
+                    rv.pokemon.push(mOut);
+                    next.ownedFamilies[mOut.familyId] = rv.id;
+                    next.ownedFamilies[tOut.familyId] = player.id;
+                    registerSpecies(next, mOut.speciesId, rv.id);
+                    registerSpecies(next, tOut.speciesId, player.id);
+                    traded = true;
+                    finishTurnWithBeat(next, {
+                      banner: `🔄 ${player.name} 與 ${rv.name} 交換了【${POKEMON_BY_ID[tOut.speciesId].name}】！`,
+                      splash: {
+                        image: './assets/scenes/trade_manga.jpg',
+                        pokemonId: tOut.speciesId,
+                        trainerPortrait: TRAINER_BY_ID[player.trainerId].portrait,
+                      },
+                    });
+                    return;
+                  }
+                }
+              }
+            }
           }
         }
 
@@ -1036,8 +1201,9 @@ export default function App() {
         next.modal = { type: 'trade', nodeId };
       } else if (node.type === 'fortune') {
         const card = pickNextEventCard(next.usedEventIds);
+        const variantIdx = Math.floor(Math.random() * card.variants.length);
         next.usedEventIds = [...next.usedEventIds.slice(-14), card.id];
-        next.modal = { type: 'event', nodeId, card };
+        next.modal = { type: 'event', nodeId, card, variantIdx };
       } else if (node.type === 'shrine') {
         next.modal = { type: 'mewShrine', nodeId };
       } else if (node.type === 'league') {
@@ -1145,8 +1311,8 @@ export default function App() {
               setState(next);
               return;
             } else {
-              // AI picks fork smartly
-              const choice = node.next[Math.floor(Math.random() * node.next.length)];
+              // 3-Tier AI smart fork choice
+              const choice = pickAiForkChoice(next, pl, node.next, next.config.aiDifficulty || 'normal');
               setState(next);
               walkStep(next, toId, choice, remainingAfter - 1);
               return;
@@ -1169,8 +1335,48 @@ export default function App() {
     const next = cloneState(state);
     const pl = next.players[next.turnIndex];
     let kind: DiceKind = next.selectedDice;
-    if (!pl.isHuman && pl.inventory.greatDice > 0 && Math.random() < 0.45) {
-      kind = 'great';
+    const aiDiff: AiDifficulty = next.config.aiDifficulty || 'normal';
+    if (!pl.isHuman) {
+      // Hard AI proactively uses tactical items (Fortress Shield, Rare Candy, Roadblock, Energy Drink, Potion) before rolling!
+      if (aiDiff === 'hard') {
+        if (pl.inventory.fortressShield > 0) {
+          const weakGym = Object.values(next.properties).find(
+            (pr) => pr.ownerId === pl.id && NODE_BY_ID[pr.nodeId]?.type === 'gym' && pr.shieldEnergy < pr.maxShieldEnergy * 0.55,
+          );
+          if (weakGym) {
+            pl.inventory.fortressShield -= 1;
+            weakGym.shieldEnergy = weakGym.maxShieldEnergy;
+            pl.pokemon.forEach((m) => {
+              if (m.assignedNodeId === weakGym.nodeId) m.hp = m.maxHp;
+            });
+          }
+        }
+        if (pl.inventory.rareCandy > 0 && pl.pokemon.length > 0) {
+          pl.inventory.rareCandy -= 1;
+          const top = [...pl.pokemon].sort((a, b) => calcPokemonCP(b, pl.trainerId) - calcPokemonCP(a, pl.trainerId))[0];
+          const { evolved } = applyRareCandy(top);
+          if (evolved) registerSpecies(next, evolved.toId, pl.id);
+        }
+        if (pl.inventory.energyDrink > 0 && pl.energy < 140) {
+          pl.inventory.energyDrink -= 1;
+          pl.energy = Math.min(pl.maxEnergy, pl.energy + 120);
+        }
+        if (pl.inventory.potion > 0 && pl.pokemon.some((m) => m.hp < m.maxHp * 0.55)) {
+          pl.inventory.potion -= 1;
+          pl.pokemon.forEach((m) => (m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.6))));
+        }
+        if (pl.inventory.roadblock > 0) {
+          pl.inventory.roadblock -= 1;
+          const n1 = NODE_BY_ID[pl.nodeId].next[0];
+          const tgt = NODE_BY_ID[n1]?.next[0] ?? n1;
+          if (!next.roadblocks) next.roadblocks = [];
+          if (!next.roadblocks.includes(tgt)) next.roadblocks.push(tgt);
+        }
+        if (pl.inventory.ultraDice > 0 && Math.random() < 0.5) kind = 'ultra';
+        else if (pl.inventory.greatDice > 0 && Math.random() < 0.55) kind = 'great';
+      } else if (aiDiff === 'normal' && pl.inventory.greatDice > 0 && Math.random() < 0.45) {
+        kind = 'great';
+      }
     }
 
     if (kind === 'great') {
@@ -1210,7 +1416,9 @@ export default function App() {
       return;
     }
 
-    const firstTarget = curNode.next[Math.floor(Math.random() * curNode.next.length)];
+    const firstTarget = pl.isHuman
+      ? curNode.next[0]
+      : pickAiForkChoice(next, pl, curNode.next, next.config.aiDifficulty || 'normal');
     setState(next);
     walkStep(next, curNode.id, firstTarget, rolledSteps - 1);
   }, [state, walkStep]);
@@ -1285,19 +1493,23 @@ export default function App() {
       case 'rocket': {
         const targets = next.players.filter((o) => !o.bankrupt && o.id !== pl.id);
         const victim = targets[Math.floor(Math.random() * targets.length)];
+        let stolen = 0;
         if (victim) {
-          const stolen = Math.min(500, Math.max(200, victim.money));
-          victim.money -= stolen;
-          pl.money += stolen;
-          const vIdx = next.players.findIndex((x) => x.id === victim.id);
-          triggerCoins(-stolen, vIdx, next.turnIndex);
+          // Bug #2 Fix: Never steal more than victim's actual positive cash (cannot push broke player into bankruptcy!)
+          stolen = Math.min(500, Math.max(0, victim.money));
+          if (stolen > 0) {
+            victim.money -= stolen;
+            pl.money += stolen;
+            const vIdx = next.players.findIndex((x) => x.id === victim.id);
+            triggerCoins(-stolen, vIdx, next.turnIndex);
+          }
         }
         if (Math.random() < 0.5) {
           pl.inventory.greatBall += 1;
-          subBadge = '偷走 ₽500 ＋ 超級球×1';
+          subBadge = stolen > 0 ? `偷走 ₽${stolen} ＋ 超級球×1` : '超級球×1';
         } else {
           pl.inventory.smokeBall += 1;
-          subBadge = '偷走 ₽500 ＋ 煙霧彈×1';
+          subBadge = stolen > 0 ? `偷走 ₽${stolen} ＋ 煙霧彈×1` : '煙霧彈×1';
         }
         break;
       }
@@ -1355,7 +1567,15 @@ export default function App() {
     const cur = state.players[state.turnIndex];
     if (cur && !cur.isHuman) {
       aiTimerRef.current = window.setTimeout(() => {
-        if (cur.activeCooldownLeft === 0 && state.round >= 2) {
+        const diff = state.config.aiDifficulty || 'normal';
+        const useSkill =
+          cur.activeCooldownLeft === 0 &&
+          (diff === 'hard'
+            ? state.round >= 1
+            : diff === 'easy'
+              ? state.round >= 3 && Math.random() < 0.45
+              : state.round >= 2);
+        if (useSkill) {
           handleUseActiveSkill();
         } else {
           handleRollDice();
@@ -2616,16 +2836,19 @@ export default function App() {
         />
       )}
 
-      {/* 5. Monopoly Destiny Event Modal */}
+      {/* 5. Monopoly Destiny Event Modal (3 Differential Outcomes per Event!) */}
       {state.modal?.type === 'event' && (
         <EventModal
           card={state.modal.card}
+          variantIdx={state.modal.variantIdx}
           player={activePlayer}
           onResolve={(choiceOutcome) => {
             const next = cloneState(state);
             const pl = next.players[next.turnIndex];
             const card = state.modal?.type === 'event' ? state.modal.card : null;
+            const variantIdx = state.modal?.type === 'event' ? state.modal.variantIdx ?? 0 : 0;
             if (!card) return;
+            const variant = card.variants?.[variantIdx] || card.variants?.[0];
 
             if (pl.trainerId === 'sabrina') {
               pl.energy = Math.min(pl.maxEnergy, pl.energy + 25);
@@ -2676,7 +2899,7 @@ export default function App() {
               return;
             }
 
-            const eff = card.effect({
+            const eff = (variant ? variant.effect : card.effect)({
               money: pl.money,
               energy: pl.energy,
               hasPokemon: pl.pokemon.length > 0,
@@ -2708,7 +2931,7 @@ export default function App() {
             if (eff.skipTurn) pl.skipTurn = true;
             if (eff.extraRoll) pl.freeRollNext = true;
 
-            const evBanner = `${card.emoji} ${eff.summary}`;
+            const evBanner = `${variant?.tag || card.emoji}・${eff.summary}`;
             const evSplash = {
               image: card.illustration,
               pokemonId: card.isCustomArt ? undefined : card.pokemonArtId,
@@ -2990,6 +3213,10 @@ export default function App() {
               }
             } else {
               atk.winStreak = 0;
+              // Reward successful Gym defense (+1 battleWin + 80 EXP to defending Gym owner!)
+              def.battleWins += 1;
+              const { evolved: defEv } = grantTeamExp(def, 80);
+              for (const ev of defEv) registerSpecies(next, ev.toId, def.id);
               const marketMult = prop?.specialization === 'market' ? 1.2 : 1.0;
               const penalty = Math.round(ctx.tollAtStake * 1.5 * marketMult);
               atk.money -= penalty;

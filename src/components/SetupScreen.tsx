@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { getPokemonArt, POKEMON_BY_ID } from '../data/pokemon';
 import { TRAINERS, TRAINER_BY_ID } from '../data/trainers';
 import { sfx } from '../engine/audio';
-import { GameConfig, GameState, TrainerId } from '../types/game';
+import { AiDifficulty, GameConfig, GameState, TrainerId } from '../types/game';
 import { DiceIcon, PokeBallIcon } from './GameIcons';
 
 interface SetupScreenProps {
@@ -19,6 +19,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const [selectedIds, setSelectedIds] = useState<TrainerId[]>(['ash', 'cynthia', 'sabrina', 'rocket']);
   const [humanFlags, setHumanFlags] = useState<boolean[]>([true, false, false, false]);
   const [maxRounds, setMaxRounds] = useState<number>(20);
+  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('normal');
 
   const toggleTrainer = (id: TrainerId) => {
     sfx.playClick();
@@ -38,6 +39,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     onStartGame({
       maxRounds,
       battleSpeed: 1,
+      aiDifficulty,
       players: selectedIds.map((trainerId, idx) => ({
         trainerId,
         isHuman: humanFlags[idx] ?? idx === 0,
@@ -65,6 +67,31 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               繼續遊玩
             </button>
           )}
+          {/* 3-Tier AI Difficulty Selector */}
+          <div className="flex items-center gap-1 rounded-xl border-3 border-slate-950 bg-white p-1 text-xs font-black text-slate-900 shadow-[3px_3px_0_#0f172a]">
+            <span className="px-1.5 text-slate-500">AI</span>
+            {(
+              [
+                { id: 'easy' as AiDifficulty, label: '🟢 休閒' },
+                { id: 'normal' as AiDifficulty, label: '🟡 標準' },
+                { id: 'hard' as AiDifficulty, label: '🔥 大師' },
+              ]
+            ).map((d) => (
+              <button
+                key={d.id}
+                onClick={() => {
+                  sfx.playClick();
+                  setAiDifficulty(d.id);
+                }}
+                className={`rounded-lg px-2.5 py-1 cursor-pointer transition ${
+                  aiDifficulty === d.id ? 'bg-slate-950 text-amber-300' : 'hover:bg-amber-100'
+                }`}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-1 rounded-xl border-3 border-slate-950 bg-white p-1 text-xs font-black text-slate-900 shadow-[3px_3px_0_#0f172a]">
             {[15, 20, 25, 0].map((r) => (
               <button
