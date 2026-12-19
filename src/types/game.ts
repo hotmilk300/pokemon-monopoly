@@ -315,7 +315,12 @@ export type ActiveModal =
       toll: number;
     }
   | { type: 'townToll'; nodeId: number; ownerId: string; toll: number }
-  | { type: 'clashIntro'; opponentId: string; nodeId: number }
+  | {
+      type: 'clashIntro';
+      attackerId: string;
+      defenderId: string;
+      nodeId: number;
+    }
   | { type: 'wild'; nodeId: number; speciesId: number | null; isTraining: boolean; isMew?: boolean }
   | { type: 'shop'; nodeId: number }
   | { type: 'trade'; nodeId: number }
@@ -350,6 +355,7 @@ export interface GameState {
   players: PlayerState[];
   properties: Record<number, PropertyState>;
   ownedFamilies: Record<number, string>; // familyId -> playerId
+  registeredSpecies?: Record<number, string>; // all 154 speciesId -> playerId (including evolutions!)
   roadblocks: number[]; // nodeIds with active roadblock traps!
   usedEventIds: string[];
   turnPhase: 'ready' | 'rolling' | 'moving' | 'resolving' | 'ended';

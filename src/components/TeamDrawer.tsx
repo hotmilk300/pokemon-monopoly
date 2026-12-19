@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { THEME_BONDS_LIST } from '../data/bonds';
 import { ITEM_BY_ID } from '../data/items';
 import { NODE_BY_ID } from '../data/mapKanto';
-import { ALL_BASE_FAMILIES, getPokemonArt, getTierColor, POKEMON_BY_ID, TYPE_META } from '../data/pokemon';
+import { getPokemonArt, getTierColor, POKEMON_BY_ID, POKEMON_LIST, TYPE_META } from '../data/pokemon';
 import { sfx } from '../engine/audio';
 import {
   calcPokemonCP,
@@ -21,6 +21,7 @@ interface TeamDrawerProps {
   onUsePotion: () => void;
   onUseEnergyDrink: () => void;
   onEquipItem: (monUid: string, itemId: string) => void;
+  onUnequipItem: (monUid: string) => void;
   onClose: () => void;
 }
 
@@ -31,12 +32,37 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
   onUsePotion,
   onUseEnergyDrink,
   onEquipItem,
+  onUnequipItem,
   onClose,
 }) => {
   const [tab, setTab] = useState<'team' | 'bonds' | 'pokedex' | 'quest'>(initialTab);
+  const [equipPickerUid, setEquipPickerUid] = useState<string | null>(null);
+  const [dexFilter, setDexFilter] = useState<'all' | 'owned' | 'missing'>('all');
+
   const bondInfo = evaluateBonds(player.pokemon);
   const bossCheck = canUnlockFinalBoss(state, player);
   const equipBag = Object.entries(player.inventory.equipment).filter(([, c]) => c > 0);
+
+  // Full 154-Species Pokédex Registration Map (includes all caught + evolved species!)
+  const speciesOwnerMap = useMemo(() => {
+    const map: Record<number, string> = { ...(state.registeredSpecies || {}) };
+    for (const pl of state.players) {
+      for (const m of pl.pokemon) {
+        map[m.speciesId] = pl.id;
+      }
+    }
+    return map;
+  }, [state.players, state.registeredSpecies]);
+
+  const registeredCount = Object.keys(speciesOwnerMap).length;
+  const filteredDex = useMemo(() => {
+    return POKEMON_LIST.filter((sp) => {
+      const hasOwner = Boolean(speciesOwnerMap[sp.id]);
+      if (dexFilter === 'owned') return hasOwner;
+      if (dexFilter === 'missing') return !hasOwner;
+      return true;
+    });
+  }, [dexFilter, speciesOwnerMap]);
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
@@ -47,7 +73,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
             {[
               { id: 'team', label: `🐾 隊伍 (${player.pokemon.length})` },
               { id: 'bonds', label: `✨ 羈絆 (${bondInfo.activeBonds.length})` },
-              { id: 'pokedex', label: `📖 圖鑑 (${Object.keys(state.ownedFamilies).length}/79)` },
+              { id: 'pokedex', label: `📖 圖鑑 (${registeredCount}/${POKEMON_LIST.length})` },
               { id: 'quest', label: `🌟 夢幻 ${player.mewClues}/3` },
             ].map((t) => (
               <button
@@ -73,26 +99,49 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {/* ===== TEAM TAB: Quantified CP + 4 Stat Bars + Garrison Location! ===== */}
+          {/* ===== TEAM TAB: Quantified CP + 4 Stat Bars + RPG Equipment Slot! ===== */}
           {tab === 'team' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-end gap-3">
-                <button
-                  disabled={player.inventory.potion <= 0}
-                  onClick={onUsePotion}
-                  className="n-btn flex items-center gap-2 rounded-2xl bg-emerald-500 px-5 py-2 text-base font-black text-white cursor-pointer"
-                >
-                  <img src="./assets/items/super-potion.png" alt="" className="h-7 w-7" />
-                  傷藥 ×{player.inventory.potion}
-                </button>
-                <button
-                  disabled={player.inventory.energyDrink <= 0}
-                  onClick={onUseEnergyDrink}
-                  className="n-btn flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2 text-base font-black text-white cursor-pointer"
-                >
-                  <EnergyIcon className="w-6 h-6" />
-                  飲料 ×{player.inventory.energyDrink}
-                </button>
+              {/* Top Quick Bag Bar + Armory Overview */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-3 border-slate-900 bg-amber-100/80 px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-black text-amber-950">⚔️ 裝備庫存：</span>
+                  {equipBag.length === 0 ? (
+                    <span className="text-xs font-black text-slate-500">無（商店購買）</span>
+                  ) : (
+                    equipBag.map(([id, cnt]) => {
+                      const it = ITEM_BY_ID[id];
+                      return (
+                        <span
+                          key={id}
+                          className="flex items-center gap-1 rounded-xl border-2 border-slate-900 bg-white px-2.5 py-1 text-xs font-black text-slate-900"
+                        >
+                          <img src={it?.icon} alt="" className="h-5 w-5 object-contain" />
+                          <span>{it?.name}</span>
+                          <span className="text-amber-700">×{cnt}</span>
+                        </span>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    disabled={player.inventory.potion <= 0}
+                    onClick={onUsePotion}
+                    className="n-btn flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-1.5 text-sm font-black text-white cursor-pointer"
+                  >
+                    <img src="./assets/items/super-potion.png" alt="" className="h-6 w-6" />
+                    傷藥 ×{player.inventory.potion}
+                  </button>
+                  <button
+                    disabled={player.inventory.energyDrink <= 0}
+                    onClick={onUseEnergyDrink}
+                    className="n-btn flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-1.5 text-sm font-black text-white cursor-pointer"
+                  >
+                    <EnergyIcon className="w-5 h-5" />
+                    飲料 ×{player.inventory.energyDrink}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -105,12 +154,14 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
                   const cp = calcPokemonCP(m, player.trainerId);
                   const garrisonNode =
                     m.assignedNodeId !== undefined ? NODE_BY_ID[m.assignedNodeId] : null;
+                  const equippedDef = m.equippedItem ? ITEM_BY_ID[m.equippedItem] : null;
+                  const pickingHere = equipPickerUid === m.uid;
 
                   return (
                     <div
                       key={m.uid}
                       className={`rounded-3xl border-3 bg-white p-4 shadow-md ${
-                        garrisonNode ? 'border-emerald-500 bg-emerald-50/35' : 'border-amber-900/20'
+                        garrisonNode ? 'border-emerald-600 bg-emerald-50/35' : 'border-slate-900/25'
                       }`}
                     >
                       <div className="flex items-center gap-3.5">
@@ -215,19 +266,79 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
                         </div>
                       </div>
 
-                      {equipBag.length > 0 && !m.equippedItem && (
-                        <button
-                          onClick={() => onEquipItem(m.uid, equipBag[0][0])}
-                          className="mt-2.5 w-full rounded-xl bg-indigo-100 py-1.5 text-sm font-black text-indigo-800 hover:bg-indigo-200 cursor-pointer"
-                        >
-                          裝上 {ITEM_BY_ID[equipBag[0][0]]?.name}
-                        </button>
-                      )}
-                      {m.equippedItem && (
-                        <div className="mt-2 text-xs font-black text-indigo-700">
-                          裝備：{ITEM_BY_ID[m.equippedItem]?.name}
-                        </div>
-                      )}
+                      {/* RPG-STYLE EQUIPMENT SLOT (Equip / Unequip / Swap Freely!) */}
+                      <div className="mt-3 pt-2.5 border-t-2 border-dashed border-slate-200">
+                        {equippedDef ? (
+                          <div className="flex items-center justify-between gap-2 rounded-2xl border-3 border-indigo-600 bg-gradient-to-r from-indigo-50 to-amber-50 px-2.5 py-1.5 shadow-inner">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-slate-900 bg-white shadow">
+                                <img src={equippedDef.icon} alt="" className="h-8 w-8 object-contain" />
+                              </div>
+                              <div className="min-w-0 leading-tight">
+                                <div className="text-xs font-black text-indigo-950 truncate">
+                                  {equippedDef.name}
+                                </div>
+                                <div className="text-[10px] font-black text-indigo-700 truncate">
+                                  {equippedDef.shortDesc.replace('裝備：', '')}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => {
+                                sfx.playClick();
+                                onUnequipItem(m.uid);
+                              }}
+                              className="shrink-0 rounded-xl border-2 border-slate-900 bg-rose-500 px-2.5 py-1 text-xs font-black text-white hover:bg-rose-600 cursor-pointer"
+                            >
+                              卸下
+                            </button>
+                          </div>
+                        ) : (
+                          <div>
+                            <button
+                              disabled={equipBag.length === 0}
+                              onClick={() => {
+                                sfx.playClick();
+                                setEquipPickerUid(pickingHere ? null : m.uid);
+                              }}
+                              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-400 bg-slate-50 py-2 text-xs font-black text-slate-700 hover:border-indigo-500 hover:bg-indigo-50 cursor-pointer disabled:opacity-45"
+                            >
+                              <span className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-slate-400 bg-white text-sm">
+                                ＋
+                              </span>
+                              <span>{equipBag.length > 0 ? '點擊開啟 RPG 裝備格' : '空裝備格（無庫存）'}</span>
+                            </button>
+
+                            {pickingHere && equipBag.length > 0 && (
+                              <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-2xl border-3 border-slate-900 bg-slate-900/95 p-2">
+                                {equipBag.map(([id, cnt]) => {
+                                  const it = ITEM_BY_ID[id];
+                                  return (
+                                    <button
+                                      key={id}
+                                      onClick={() => {
+                                        onEquipItem(m.uid, id);
+                                        setEquipPickerUid(null);
+                                      }}
+                                      className="flex items-center gap-1.5 rounded-xl border-2 border-amber-400 bg-white px-2 py-1.5 text-left hover:bg-amber-50 cursor-pointer"
+                                    >
+                                      <img src={it?.icon} alt="" className="h-7 w-7 shrink-0 object-contain" />
+                                      <div className="min-w-0 leading-tight">
+                                        <div className="text-[11px] font-black text-slate-900 truncate">
+                                          {it?.name} ×{cnt}
+                                        </div>
+                                        <div className="text-[9px] font-black text-slate-600 truncate">
+                                          {it?.shortDesc.replace('裝備：', '')}
+                                        </div>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -235,7 +346,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
             </div>
           )}
 
-          {/* ===== BONDS TAB (Enlarged ~1.35× for Kids!) ===== */}
+          {/* ===== BONDS TAB ===== */}
           {tab === 'bonds' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between rounded-2xl border-3 border-slate-900 bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 text-white">
@@ -305,37 +416,77 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
             </div>
           )}
 
-          {/* ===== POKEDEX TAB (Enlarged Cards!) ===== */}
+          {/* ===== FULL 154-SPECIES POKEDEX TAB! ===== */}
           {tab === 'pokedex' && (
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-              {ALL_BASE_FAMILIES.map((sp) => {
-                const ownerId = state.ownedFamilies[sp.familyId];
-                const owner = ownerId ? state.players.find((p) => p.id === ownerId) : null;
-                return (
-                  <div
-                    key={sp.id}
-                    className={`flex flex-col items-center rounded-2xl border-3 p-2.5 text-center ${
-                      owner ? 'bg-white shadow-sm' : 'border-slate-200 bg-slate-100/70 opacity-60'
-                    }`}
-                    style={{ borderColor: owner?.color }}
-                  >
-                    <img
-                      src={getPokemonArt(sp.id)}
-                      alt={sp.name}
-                      className={`h-16 w-16 object-contain ${owner ? '' : 'grayscale opacity-45'}`}
-                    />
-                    <div className="text-sm font-black text-slate-900 truncate w-full">
-                      {sp.name}
-                    </div>
-                    <div
-                      className="mt-1 rounded-full px-2.5 py-0.5 text-xs font-black text-white"
-                      style={{ background: owner ? owner.color : '#94a3b8' }}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-base font-black text-slate-900">
+                  📖 關都＋圓陸鯊完整圖鑑：{registeredCount} / {POKEMON_LIST.length}
+                </div>
+                <div className="flex gap-2">
+                  {[
+                    { k: 'all', label: `全部 (${POKEMON_LIST.length})` },
+                    { k: 'owned', label: `已登錄 (${registeredCount})` },
+                    { k: 'missing', label: `未登錄 (${POKEMON_LIST.length - registeredCount})` },
+                  ].map((f) => (
+                    <button
+                      key={f.k}
+                      onClick={() => {
+                        sfx.playClick();
+                        setDexFilter(f.k as typeof dexFilter);
+                      }}
+                      className={`n-btn rounded-xl px-3.5 py-1 text-xs font-black cursor-pointer ${
+                        dexFilter === f.k ? 'bg-amber-400 text-slate-950' : 'bg-white text-slate-700'
+                      }`}
                     >
-                      {owner ? owner.name : '未收服'}
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
+                {filteredDex.map((sp) => {
+                  const ownerId = speciesOwnerMap[sp.id];
+                  const owner = ownerId ? state.players.find((p) => p.id === ownerId) : null;
+                  const tMeta = TYPE_META[sp.type];
+                  return (
+                    <div
+                      key={sp.id}
+                      className={`relative flex flex-col items-center rounded-2xl border-3 p-2 text-center ${
+                        owner ? 'bg-white shadow-sm' : 'border-slate-200 bg-slate-100/70 opacity-60'
+                      }`}
+                      style={{ borderColor: owner?.color }}
+                    >
+                      <span className="absolute left-1.5 top-1 text-[9px] font-black text-slate-400">
+                        #{String(sp.id).padStart(3, '0')}
+                      </span>
+                      <img
+                        src={getPokemonArt(sp.id)}
+                        alt={sp.name}
+                        className={`mt-2 h-14 w-14 object-contain ${owner ? '' : 'grayscale opacity-40'}`}
+                      />
+                      <div className="text-xs font-black text-slate-900 truncate w-full">
+                        {sp.name}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1">
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[9px] font-black text-white"
+                          style={{ background: tMeta.color }}
+                        >
+                          {tMeta.name}
+                        </span>
+                        <span
+                          className="rounded-full px-1.5 py-0.5 text-[9px] font-black text-white"
+                          style={{ background: owner ? owner.color : '#94a3b8' }}
+                        >
+                          {owner ? (owner.trainerId === 'rocket' ? '火箭隊' : owner.name) : '未收服'}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
 

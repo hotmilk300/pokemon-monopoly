@@ -337,13 +337,13 @@ export function getTierColor(tier: Tier): { bg: string; text: string; border: st
 export function getUpkeepByTier(tier: Tier): number {
   switch (tier) {
     case 'SS':
-      return 450;
+      return 180;
     case 'S':
-      return 260;
+      return 100;
     case 'A':
-      return 110;
+      return 50;
     case 'B':
-      return 40;
+      return 20;
     default:
       return 0;
   }

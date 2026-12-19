@@ -14,6 +14,84 @@ interface FxOverlayProps {
   confettiKey: number;
 }
 
+// Interactive Bouncing Stat Token with Floating +Δ / -Δ Chip (Money / Energy / Pokémon / Properties)
+export const AnimatedStatToken: React.FC<{
+  value: number;
+  icon: React.ReactNode;
+  prefix?: string;
+  colorClass?: string;
+  className?: string;
+}> = ({ value, icon, prefix = '', colorClass = 'text-slate-900', className = '' }) => {
+  const [shown, setShown] = useState(value);
+  const [pulse, setPulse] = useState<'up' | 'down' | null>(null);
+  const [deltaChip, setDeltaChip] = useState<{ id: number; delta: number } | null>(null);
+  const prevValRef = React.useRef(value);
+  const chipIdRef = React.useRef(1);
+
+  useEffect(() => {
+    const prev = prevValRef.current;
+    if (prev === value) return;
+    const diff = value - prev;
+    prevValRef.current = value;
+    setPulse(diff > 0 ? 'up' : 'down');
+    const cid = chipIdRef.current++;
+    setDeltaChip({ id: cid, delta: diff });
+
+    const start = shown;
+    const rollDiff = value - start;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / 420);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(Math.round(start + rollDiff * eased));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+
+    const tPulse = window.setTimeout(() => setPulse(null), 560);
+    const tChip = window.setTimeout(() => {
+      setDeltaChip((cur) => (cur && cur.id === cid ? null : cur));
+    }, 1050);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(tPulse);
+      window.clearTimeout(tChip);
+    };
+  }, [value]);
+
+  return (
+    <span
+      className={`relative inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 transition-all duration-200 whitespace-nowrap ${
+        pulse === 'up'
+          ? 'scale-115 bg-emerald-200/90 text-emerald-800 ring-2 ring-emerald-500 shadow-sm'
+          : pulse === 'down'
+            ? 'scale-115 bg-rose-200/90 text-rose-800 ring-2 ring-rose-500 shadow-sm'
+            : colorClass
+      } ${className}`}
+    >
+      <span className={`shrink-0 transition-transform duration-200 ${pulse ? 'scale-125 -rotate-6' : ''}`}>
+        {icon}
+      </span>
+      <span className="tabular-nums font-black leading-none">
+        {prefix}
+        {shown.toLocaleString()}
+      </span>
+      {deltaChip && (
+        <span
+          key={deltaChip.id}
+          className={`token-pop-chip pointer-events-none absolute -top-5 right-0 z-30 rounded-full border-2 border-slate-950 px-1.5 py-0.2 text-[11px] font-black text-white shadow ${
+            deltaChip.delta > 0 ? 'bg-emerald-500' : 'bg-rose-600'
+          }`}
+        >
+          {deltaChip.delta > 0 ? `+${prefix}${deltaChip.delta.toLocaleString()}` : `-${prefix}${Math.abs(deltaChip.delta).toLocaleString()}`}
+        </span>
+      )}
+    </span>
+  );
+};
+
 // Smooth Cash-Register Rolling Number Component!
 export const AnimatedMoney: React.FC<{ value: number; className?: string }> = ({
   value,

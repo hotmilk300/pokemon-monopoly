@@ -234,6 +234,7 @@ export function createNewGame(config: GameConfig): {
   draftReveals: { playerId: string; speciesId: number; isStarter: boolean }[];
 } {
   const ownedFamilies: Record<number, string> = {};
+  const registeredSpecies: Record<number, string> = {};
   const players: PlayerState[] = [];
   const draftReveals: { playerId: string; speciesId: number; isStarter: boolean }[] = [];
 
@@ -252,6 +253,7 @@ export function createNewGame(config: GameConfig): {
     const pid = `p_${idx}`;
     const partnerSp = POKEMON_BY_ID[def.partnerId];
     ownedFamilies[partnerSp.familyId] = pid;
+    registeredSpecies[partnerSp.id] = pid;
     const starterMon = createOwnedPokemon(def.partnerId, 5, { isStarter: true, friendship: 85, round: 1 });
     draftReveals.push({ playerId: pid, speciesId: def.partnerId, isStarter: true });
 
@@ -316,6 +318,7 @@ export function createNewGame(config: GameConfig): {
       const sp = rule === 'cynthia' ? pickRandomFrom(elitePool) : pickRandomFrom(commonPool);
       if (!sp) continue;
       ownedFamilies[sp.familyId] = pl.id;
+      registeredSpecies[sp.id] = pl.id;
       const startLv = rule === 'cynthia' ? 6 : 4;
       const startFriend = rule === 'rocket' ? 36 : 45 + Math.floor(Math.random() * 20);
       pl.pokemon.push(createOwnedPokemon(sp.id, startLv, { friendship: startFriend, round: 1 }));
@@ -333,6 +336,7 @@ export function createNewGame(config: GameConfig): {
       players,
       properties: createInitialProperties(),
       ownedFamilies,
+      registeredSpecies,
       roadblocks: [],
       usedEventIds: [],
       turnPhase: 'ready',
@@ -486,8 +490,13 @@ export function calculatePropertyToll(
   const freshRamp = state.round <= prop.acquiredRound ? 0.7 : 1.0;
 
   const rawToll = Math.round(base * lvMult * defenderBonus * marketBonus * mistyBonus * freshRamp);
-  const cap = Math.max(250, Math.round(payer.money * 0.3));
+  const cap = Math.max(300, Math.round(payer.money * 0.35));
   return Math.min(rawToll, cap);
+}
+
+// Capped 1v1 Same-Tile Clash Fine (15% cash, capped at ₽1,800 so clashes stay exciting without runaway snowballs!)
+export function calcClashFine(loserMoney: number): number {
+  return Math.min(1800, Math.max(150, Math.round(loserMoney * 0.15)));
 }
 
 export function calculateTurnEconomy(
@@ -499,23 +508,24 @@ export function calculateTurnEconomy(
   for (const prop of Object.values(state.properties)) {
     if (prop.ownerId === player.id) {
       const node = NODE_BY_ID[prop.nodeId];
-      const baseTax = node.baseTax || 180;
-      const lvMult = prop.level === 3 ? 2.3 : prop.level === 2 ? 1.55 : 1;
+      const baseTax = Math.round((node.baseTax || 180) * 0.72);
+      const lvMult = prop.level === 3 ? 2.2 : prop.level === 2 ? 1.5 : 1;
       const marketMult = prop.specialization === 'market' ? 1.45 : 1;
       taxIncome += Math.round(baseTax * lvMult * marketMult);
       if (node.type === 'gym') gymCount += 1;
     }
   }
-  // Anti-snowball Rule #1: Transparent upkeep for high-tier Pokémon & big empires
+  // Balanced Pokémon upkeep (Cynthia's elite squad gets 50% upkeep discount so strong Pokémon aren't penalized!)
   let pokeUpkeep = 0;
   for (const m of player.pokemon) {
     const sp = POKEMON_BY_ID[m.speciesId];
     let cost = getUpkeepByTier(sp.tier);
     if (m.isStarter) cost = Math.round(cost * 0.5);
+    if (player.trainerId === 'cynthia') cost = Math.round(cost * 0.5);
     pokeUpkeep += cost;
   }
   const ownedCount = Object.values(state.properties).filter((p) => p.ownerId === player.id).length;
-  const empireUpkeep = ownedCount > 4 ? (ownedCount - 4) * 140 : 0;
+  const empireUpkeep = ownedCount > 4 ? (ownedCount - 4) * 160 : 0;
   const upkeepCost = pokeUpkeep + empireUpkeep;
 
   // Natural passive energy regeneration per turn (more gyms = more energy flow)
@@ -529,22 +539,24 @@ export function calculateTurnEconomy(
   };
 }
 
+// Pokémon-First Scoring Formula (Gyms, Pokémon CP/Tier, Bonds & Wins outweigh hoarded raw cash!)
 export function calculatePlayerTotalScore(state: GameState, player: PlayerState): number {
-  let score = Math.floor(player.money / 200);
+  let score = Math.floor(Math.max(0, player.money) / 450);
   for (const prop of Object.values(state.properties)) {
     if (prop.ownerId === player.id) {
       const node = NODE_BY_ID[prop.nodeId];
-      score += (node.type === 'gym' ? 12 : 6) * prop.level;
+      score += (node.type === 'gym' ? 18 : 9) * prop.level;
     }
   }
   for (const m of player.pokemon) {
     const sp = POKEMON_BY_ID[m.speciesId];
-    score += sp.tier === 'SS' ? 35 : sp.tier === 'S' ? 16 : sp.tier === 'A' ? 9 : sp.tier === 'B' ? 5 : 2;
-    score += Math.floor(m.level / 3);
+    score += sp.tier === 'SS' ? 45 : sp.tier === 'S' ? 22 : sp.tier === 'A' ? 13 : sp.tier === 'B' ? 7 : 3;
+    score += Math.floor(m.level / 2);
   }
   const { activeBonds } = evaluateBonds(player.pokemon);
-  score += activeBonds.length * 5;
-  score += player.mewClues * 6;
+  score += activeBonds.length * 9;
+  score += player.battleWins * 4;
+  score += player.mewClues * 7;
   return score;
 }
 
@@ -755,5 +767,112 @@ export function computeAttackDamage(
     dmg: Math.max(8, Math.round(base * mult)),
     superEffective: se,
     crit,
+  };
+}
+
+// Fast headless 5v5 Auto-Chess resolver for AI vs AI battles (uses the EXACT same CP, Bonds, Gym Lv & Shield math!)
+export function resolveHeadlessAutoChess(
+  state: GameState,
+  attacker: PlayerState,
+  defender: PlayerState,
+  nodeId: number,
+  mode: 'team' | 'siege',
+): { attackerWon: boolean; remainingShield: number } {
+  const prop = state.properties[nodeId];
+  const atkUids = pickBestTeamUids(attacker, 5);
+  const atkMons = atkUids
+    .map((u) => attacker.pokemon.find((m) => m.uid === u))
+    .filter((m): m is OwnedPokemon => Boolean(m));
+  const defMons = buildGymDefenseSquad(state, nodeId, defender, 5);
+
+  const atkBonds = evaluateBonds(atkMons);
+  const defBonds = evaluateBonds(defMons);
+  const gymDefMult = prop ? (prop.level === 3 ? 1.32 : prop.level === 2 ? 1.2 : 1.1) : 1.0;
+  const dojoMult = prop?.specialization === 'dojo' ? 1.18 : 1.0;
+  const lanceBonus = attacker.trainerId === 'lance' ? 0.15 : 0;
+  const atkDmgMult = 1 + (attacker.nextBattleBuff?.dmgBonus || 0) + lanceBonus;
+  const atkCrit = attacker.nextBattleBuff?.critBonus || 0;
+  const pierce = attacker.nextBattleBuff?.shieldPierce || 0;
+
+  let shield = mode === 'siege' && prop ? Math.max(0, Math.round(prop.shieldEnergy * (1 - pierce))) : 0;
+
+  const aList = atkMons.map((m) => ({
+    mon: m,
+    hp: Math.max(20, m.hp),
+    maxHp: m.maxHp,
+    charge: attacker.trainerId === 'ash' ? 50 : 25,
+    sashUsed: false,
+  }));
+  const dList = defMons.map((m) => ({
+    mon: m,
+    hp: Math.max(20, m.hp),
+    maxHp: m.maxHp,
+    charge: defender.trainerId === 'ash' ? 50 : 20,
+    sashUsed: false,
+  }));
+
+  for (let tick = 1; tick <= 60; tick++) {
+    const aliveA = aList.filter((u) => u.hp > 0);
+    const aliveD = dList.filter((u) => u.hp > 0);
+    if (aliveA.length === 0) return { attackerWon: false, remainingShield: shield };
+    if (aliveD.length === 0 && (mode !== 'siege' || shield <= 0)) {
+      return { attackerWon: true, remainingShield: 0 };
+    }
+    if (prop?.specialization === 'hotspring' && tick % 4 === 0) {
+      aliveD.forEach((d) => (d.hp = Math.min(d.maxHp, d.hp + Math.round(d.maxHp * 0.08))));
+    }
+    for (const a of aliveA) {
+      const tgt = dList.find((u) => u.hp > 0);
+      const isUlt = a.charge >= 100;
+      a.charge = isUlt ? 0 : Math.min(100, a.charge + 32);
+      if (mode === 'siege' && shield > 0) {
+        shield = Math.max(0, shield - Math.round((isUlt ? 55 : 26) * (1 + atkBonds.totalAtkBonus) * atkDmgMult));
+      }
+      if (tgt) {
+        const hit = computeAttackDamage(
+          a.mon,
+          tgt.mon,
+          attacker.trainerId,
+          defender.trainerId,
+          atkBonds.totalAtkBonus,
+          defBonds.totalDefBonus,
+          isUlt,
+          { atkDmgMult, critBonus: atkCrit, defMult: gymDefMult },
+        );
+        const dmg = mode === 'siege' && shield > 0 ? Math.round(hit.dmg * 0.65) : hit.dmg;
+        let nhp = tgt.hp - dmg;
+        if (nhp <= 0 && tgt.mon.equippedItem === 'focusSash' && !tgt.sashUsed) {
+          tgt.sashUsed = true;
+          nhp = 1;
+        }
+        tgt.hp = Math.max(0, nhp);
+      }
+    }
+    for (const d of dList.filter((u) => u.hp > 0)) {
+      const tgt = aList.find((u) => u.hp > 0);
+      if (!tgt) break;
+      const isUlt = d.charge >= 100;
+      d.charge = isUlt ? 0 : Math.min(100, d.charge + 30);
+      const hit = computeAttackDamage(
+        d.mon,
+        tgt.mon,
+        defender.trainerId,
+        attacker.trainerId,
+        defBonds.totalAtkBonus,
+        atkBonds.totalDefBonus,
+        isUlt,
+        { atkDmgMult: dojoMult },
+      );
+      let nhp = tgt.hp - hit.dmg;
+      if (nhp <= 0 && tgt.mon.equippedItem === 'focusSash' && !tgt.sashUsed) {
+        tgt.sashUsed = true;
+        nhp = 1;
+      }
+      tgt.hp = Math.max(0, nhp);
+    }
+  }
+  return {
+    attackerWon: aList.some((u) => u.hp > 0) && !dList.some((u) => u.hp > 0),
+    remainingShield: shield,
   };
 }

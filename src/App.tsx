@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BattleModal } from './components/BattleModal';
 import { Dice3D } from './components/Dice3D';
 import { EventModal } from './components/EventModal';
-import { AnimatedMoney, CoinBurstEvent, FxOverlay } from './components/FxOverlay';
+import { AnimatedStatToken, CoinBurstEvent, FxOverlay } from './components/FxOverlay';
 import {
   BondIcon,
   CoinIcon,
@@ -32,6 +32,7 @@ import { sfx } from './engine/audio';
 import {
   applyRareCandy,
   buildGymDefenseSquad,
+  calcClashFine,
   calcPokemonCP,
   calculatePlayerTotalScore,
   calculatePropertyToll,
@@ -47,6 +48,7 @@ import {
   grantTeamExp,
   pickBestTeamUids,
   pickWildBaseSpecies,
+  resolveHeadlessAutoChess,
   rollDiceValue,
   tickGymGarrisons,
 } from './engine/gameLogic';
@@ -67,6 +69,11 @@ const SAVE_KEY = 'pokemon_monopoly_kanto_v4';
 
 function cloneState(s: GameState): GameState {
   return JSON.parse(JSON.stringify(s));
+}
+
+function registerSpecies(s: GameState, speciesId: number, playerId: string) {
+  if (!s.registeredSpecies) s.registeredSpecies = {};
+  s.registeredSpecies[speciesId] = playerId;
 }
 
 function findUnoccupiedBackNode(
@@ -138,6 +145,7 @@ export default function App() {
   const [inspectNodeId, setInspectNodeId] = useState<number | null>(null);
   const [showItemBag, setShowItemBag] = useState(false);
   const [clashPickUid, setClashPickUid] = useState<string>('');
+  const [clashDefPickUid, setClashDefPickUid] = useState<string>('');
   const [defPickUids, setDefPickUids] = useState<string[]>([]);
   const [loadPct, setLoadPct] = useState<number>(0);
   const [assetsReady, setAssetsReady] = useState<boolean>(false);
@@ -267,6 +275,14 @@ export default function App() {
       if (parsed && parsed.players?.length === 4) {
         parsed.modal = null;
         parsed.turnPhase = 'ready';
+        if (!parsed.registeredSpecies) {
+          parsed.registeredSpecies = {};
+          for (const pl of parsed.players) {
+            for (const m of pl.pokemon) {
+              parsed.registeredSpecies[m.speciesId] = pl.id;
+            }
+          }
+        }
         setState(parsed);
       }
     } catch {
@@ -366,6 +382,9 @@ export default function App() {
 
       // Passive Gym Garrison training & healing (EXP + Auto-Evolution + Heal + Hotspring Shield)!
       const { evolved: garrisonEvolved } = tickGymGarrisons(next, incoming);
+      for (const ev of garrisonEvolved) {
+        registerSpecies(next, ev.toId, incoming.id);
+      }
 
       // Gentle heal for accompanying party
       for (const m of getPartyPokemon(incoming)) {
@@ -436,13 +455,19 @@ export default function App() {
         (p) => !p.bankrupt && p.id !== player.id && p.nodeId === nodeId,
       );
       if (rival) {
-        if (player.isHuman) {
+        // Bug #1 Fix: If EITHER side is Human (attacker OR defender!), let Human pick their fighter!
+        if (player.isHuman || rival.isHuman) {
           sfx.playAlarm();
-          next.modal = { type: 'clashIntro', opponentId: rival.id, nodeId };
+          next.modal = {
+            type: 'clashIntro',
+            attackerId: player.id,
+            defenderId: rival.id,
+            nodeId,
+          };
           setState(next);
           return;
         } else {
-          // AI vs Rival 1v1 Clash -> Loser pays 20% cash + knocked back 1 tile!
+          // AI vs AI 1v1 Clash -> Capped fine via calcClashFine + knocked back 1 tile!
           const pMon = getPartyPokemon(player)[0] || player.pokemon[0];
           const rMon = getPartyPokemon(rival)[0] || rival.pokemon[0];
           const pCp = pMon ? calcPokemonCP(pMon, player.trainerId) : 200;
@@ -452,9 +477,10 @@ export default function App() {
           const loser = pWins ? rival : player;
           const winnerIdx = next.players.findIndex((p) => p.id === winner.id);
           const loserIdx = next.players.findIndex((p) => p.id === loser.id);
-          const fine = Math.max(100, Math.round(loser.money * 0.2));
+          const fine = calcClashFine(loser.money);
           loser.money -= fine;
           winner.money += fine;
+          winner.battleWins += 1;
           loser.nodeId = findUnoccupiedBackNode(next.players, nodeId, loser.id);
           triggerCoins(-fine, loserIdx, winnerIdx, `⚔️ -₽${fine}`);
           flashBanner(`⚔️ 狹路相逢！${winner.name} 擊退 ${loser.name} 搶走 ₽${fine}！`);
@@ -514,10 +540,10 @@ export default function App() {
             const owner = next.players[ownerIdx];
             const wantFight =
               node.type === 'gym' &&
-              (TRAINER_BY_ID[player.trainerId].aiStyle === 'aggressive' || player.energy >= 110) &&
-              Math.random() < 0.45;
+              (TRAINER_BY_ID[player.trainerId].aiStyle === 'aggressive' || player.energy >= 100) &&
+              Math.random() < 0.52;
             if (wantFight && player.energy >= 60) {
-              const mode: BattleMode = player.energy >= 100 && Math.random() < 0.4 ? 'siege' : 'team';
+              const mode: BattleMode = player.energy >= 100 && Math.random() < 0.55 ? 'siege' : 'team';
               const eCost = mode === 'siege' ? 100 : 60;
               player.energy -= eCost;
               // If the defending Gym owner is HUMAN, let them choose their defending Pokémon & fight live!
@@ -539,14 +565,47 @@ export default function App() {
                 setState(next);
                 return;
               }
-              const win = Math.random() < 0.48;
-              if (win) {
-                grantTeamExp(player, 110);
+              // Real AI-vs-AI 5v5 Auto-Chess Resolution + REAL Siege Gym Conquest!
+              const res = resolveHeadlessAutoChess(next, player, owner, nodeId, mode);
+              player.nextBattleBuff = undefined;
+              if (res.attackerWon) {
+                player.winStreak += 1;
                 player.battleWins += 1;
-                next.logs.unshift(`⚔️ ${player.name} 挑戰【${node.name}】獲勝免過路費！`);
-                flashBanner(`⚔️ ${player.name} 打贏了 ${owner.name} 的道館戰！`);
+                owner.winStreak = 0;
+                const { evolved } = grantTeamExp(player, 145);
+                for (const ev of evolved) registerSpecies(next, ev.toId, player.id);
+                if (mode === 'siege') {
+                  clearGymGarrisonForOwner(owner, nodeId);
+                  prop.ownerId = player.id;
+                  prop.acquiredRound = next.round;
+                  prop.shieldEnergy = Math.round(prop.maxShieldEnergy * 0.6);
+                  prop.defenderUids = [];
+                  const aiParty = getPartyPokemon(player);
+                  if (aiParty.length > 1) {
+                    const pickCnt = aiParty.length >= 4 ? 2 : 1;
+                    const sorted = [...aiParty].sort(
+                      (a, b) => calcPokemonCP(a, player.trainerId) - calcPokemonCP(b, player.trainerId),
+                    );
+                    applyGymGarrison(
+                      player,
+                      prop,
+                      sorted.slice(0, pickCnt).map((m) => m.uid),
+                    );
+                  }
+                  sfx.playConstruction();
+                  next.logs.unshift(`🏰 ${player.name} 攻館大勝，奪下了 ${owner.name} 的【${node.name}】！`);
+                  flashBanner(`🏰 ${player.name} 攻下了 ${owner.name} 的【${node.name}】！`);
+                } else {
+                  player.money += 400;
+                  triggerCoins(400, next.turnIndex);
+                  next.logs.unshift(`⚔️ ${player.name} 挑戰【${node.name}】獲勝免過路費＋₽400！`);
+                  flashBanner(`⚔️ ${player.name} 打贏了 ${owner.name} 的道館戰！`);
+                }
               } else {
-                const fine = Math.round(toll * 1.4);
+                player.winStreak = 0;
+                if (mode === 'siege') prop.shieldEnergy = res.remainingShield;
+                const marketMult = prop.specialization === 'market' ? 1.2 : 1.0;
+                const fine = Math.round(toll * 1.4 * marketMult);
                 player.money -= fine;
                 owner.money += fine;
                 triggerCoins(-fine, next.turnIndex, ownerIdx);
@@ -576,6 +635,7 @@ export default function App() {
             player.inventory.pokeBall -= 1;
             const sp = POKEMON_BY_ID[spId];
             next.ownedFamilies[sp.familyId] = player.id;
+            registerSpecies(next, spId, player.id);
             player.pokemon.push(createOwnedPokemon(spId, 4 + Math.floor(next.round / 4), { round: next.round }));
             next.logs.unshift(`🔴 ${player.name} 在${node.name}收服了全場唯一的【${sp.name}】！`);
             flashBanner(`🔴 ${player.name} 收服了【${sp.name}】！`);
@@ -597,10 +657,41 @@ export default function App() {
         }
 
         if (node.type === 'mart') {
-          if (player.money >= 900) {
+          // Real AI Strategic Shopping: Balls + Rare Candy + RPG Held Equipment!
+          const party = getPartyPokemon(player);
+          const unequipped = party.find((m) => !m.equippedItem);
+          if (player.money >= 2600 && party.length > 0 && Math.random() < 0.55) {
+            // Buy & eat Rare Candy to power-level & evolve!
+            player.money -= 1500;
+            const strongest = [...party].sort(
+              (a, b) => calcPokemonCP(b, player.trainerId) - calcPokemonCP(a, player.trainerId),
+            )[0];
+            const { evolved } = applyRareCandy(strongest);
+            if (evolved) registerSpecies(next, evolved.toId, player.id);
+            triggerCoins(-1500, next.turnIndex);
+            flashBanner(
+              evolved
+                ? `🍬 ${player.name} 買了神奇糖果，【${evolved.monName}】進化了！`
+                : `🍬 ${player.name} 在商店買了神奇糖果強化夥伴！`,
+            );
+          } else if (player.money >= 2200 && unequipped) {
+            // Buy & equip an RPG combat item!
+            const eqChoices = [
+              { id: 'lifeOrb', price: 1350, name: '生命寶珠' },
+              { id: 'leftovers', price: 1250, name: '吃剩的東西' },
+              { id: 'focusSash', price: 1200, name: '氣勢披帶' },
+              { id: 'expertBelt', price: 900, name: '專家腰帶' },
+            ];
+            const pick = eqChoices[Math.floor(Math.random() * eqChoices.length)];
+            player.money -= pick.price;
+            unequipped.equippedItem = pick.id;
+            triggerCoins(-pick.price, next.turnIndex);
+            flashBanner(`⚔️ ${player.name} 買了【${pick.name}】裝備給夥伴！`);
+          } else if (player.money >= 900) {
             player.money -= 500;
             player.inventory.greatBall += 1;
             player.inventory.pokeBall += 2;
+            triggerCoins(-500, next.turnIndex);
             flashBanner(`🛒 ${player.name} 在友好商店補給了精靈球！`);
           }
           setState(next);
@@ -614,6 +705,7 @@ export default function App() {
             if (player.mewClues >= 3 && Math.random() < 0.55) {
               player.hasMew = true;
               next.ownedFamilies[151] = player.id;
+              registerSpecies(next, 151, player.id);
               player.pokemon.push(createOwnedPokemon(151, 14, { friendship: 90, round: next.round }));
               next.logs.unshift(`✨ 驚報！${player.name} 在遺跡神殿收服了傳說幻獸【夢幻】！！`);
               flashBanner(`✨ ${player.name} 收服了幻獸【夢幻】！！`);
@@ -752,7 +844,7 @@ export default function App() {
 
           // Passing Indigo Plateau (#26) ALWAYS pays salary + auto-sells specialties!
           if (toId === 26) {
-            let bonus = 2000;
+            const bonus = 1200;
             let specProfit = 0;
             for (const [specId, qty] of Object.entries(pl.inventory.specialties)) {
               if (qty > 0) {
@@ -768,8 +860,8 @@ export default function App() {
             triggerCoins(bonus + specProfit, next.turnIndex);
             flashBanner(
               specProfit > 0
-                ? `👑 經過石英高原！領俸祿 ₽2,000 ＋ 特產大賣 ₽${specProfit}！`
-                : `👑 經過石英高原！領取聯盟俸祿 +₽2,000 ＋ 60⚡！`,
+                ? `👑 經過石英高原！領俸祿 ₽1,200 ＋ 特產大賣 ₽${specProfit}！`
+                : `👑 經過石英高原！領取聯盟俸祿 +₽1,200 ＋ 60⚡！`,
             );
           }
 
@@ -871,31 +963,12 @@ export default function App() {
     walkStep(next, curNode.id, firstTarget, rolledSteps - 1);
   }, [state, walkStep]);
 
-  // AI auto-trigger roll on AI turn (deliberate 1.15s rhythm so players can read the turn switch!)
-  useEffect(() => {
-    if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal || eventSplash) return;
-    const cur = state.players[state.turnIndex];
-    if (cur && !cur.isHuman) {
-      aiTimerRef.current = window.setTimeout(() => {
-        handleRollDice();
-      }, 1150);
-      return () => {
-        if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
-      };
-    }
-  }, [state, eventSplash, handleRollDice]);
-
-  // Cleanup animation frames on unmount
-  useEffect(() => {
-    return () => {
-      if (moveTimerRef.current) cancelAnimationFrame(moveTimerRef.current);
-      if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
-    };
-  }, []);
-
   // Helper to show evolution celebration if team EXP triggered an evolution!
   const applyExpAndAdvance = (next: GameState, player: PlayerState, exp: number, extraRoll = false) => {
     const { evolved } = grantTeamExp(player, exp);
+    for (const ev of evolved) {
+      registerSpecies(next, ev.toId, player.id);
+    }
     if (evolved.length > 0 && player.isHuman) {
       const ev = evolved[0];
       sfx.playFanfare();
@@ -913,8 +986,8 @@ export default function App() {
     }
   };
 
-  // Use Balanced Trainer Active Skill (V4 Rebalanced + Manga Cut-In Splash!)
-  const handleUseActiveSkill = () => {
+  // Use Balanced Trainer Active Skill (Used by BOTH Human & AI with Manga Cut-In Splash!)
+  const handleUseActiveSkill = useCallback(() => {
     if (!state || state.turnPhase !== 'ready' || state.modal) return;
     const next = cloneState(state);
     const pl = next.players[next.turnIndex];
@@ -934,9 +1007,10 @@ export default function App() {
         break;
       case 'red': {
         const { evolved } = grantTeamExp(pl, 80);
+        for (const ev of evolved) registerSpecies(next, ev.toId, pl.id);
         pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), dmgBonus: 0.15 };
         subBadge = 'EXP+80・下戰傷害+15%';
-        if (evolved.length > 0) {
+        if (evolved.length > 0 && pl.isHuman) {
           next.modal = { type: 'evolution', playerId: pl.id, ...evolved[0] };
         }
         break;
@@ -953,7 +1027,7 @@ export default function App() {
         const targets = next.players.filter((o) => !o.bankrupt && o.id !== pl.id);
         const victim = targets[Math.floor(Math.random() * targets.length)];
         if (victim) {
-          const stolen = Math.min(700, Math.max(200, victim.money));
+          const stolen = Math.min(500, Math.max(200, victim.money));
           victim.money -= stolen;
           pl.money += stolen;
           const vIdx = next.players.findIndex((x) => x.id === victim.id);
@@ -961,10 +1035,10 @@ export default function App() {
         }
         if (Math.random() < 0.5) {
           pl.inventory.greatBall += 1;
-          subBadge = '偷走 ₽700 ＋ 超級球×1';
+          subBadge = '偷走 ₽500 ＋ 超級球×1';
         } else {
           pl.inventory.smokeBall += 1;
-          subBadge = '偷走 ₽700 ＋ 煙霧彈×1';
+          subBadge = '偷走 ₽500 ＋ 煙霧彈×1';
         }
         break;
       }
@@ -1003,15 +1077,41 @@ export default function App() {
 
     showSplash({
       image: './assets/events/trainer_skill.jpg',
-      badge: `⚡ ${def.activeName}`,
+      badge: `⚡ ${pl.name}・${def.activeName}`,
       subBadge,
       accent: `linear-gradient(135deg, ${def.color}, #f59e0b)`,
       trainerPortrait: def.portrait,
       pokemonId: def.partnerId,
-      autoCloseMs: 1650,
+      autoCloseMs: pl.isHuman ? 1650 : 1250,
     });
     setState(next);
-  };
+  }, [state, showSplash, triggerCoins]);
+
+  // AI auto-trigger: fires Trainer Active Skill when off cooldown, then rolls dice with deliberate rhythm!
+  useEffect(() => {
+    if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal || eventSplash) return;
+    const cur = state.players[state.turnIndex];
+    if (cur && !cur.isHuman) {
+      aiTimerRef.current = window.setTimeout(() => {
+        if (cur.activeCooldownLeft === 0 && state.round >= 2) {
+          handleUseActiveSkill();
+        } else {
+          handleRollDice();
+        }
+      }, 1050);
+      return () => {
+        if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
+      };
+    }
+  }, [state, eventSplash, handleRollDice, handleUseActiveSkill]);
+
+  // Cleanup animation frames on unmount
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current) cancelAnimationFrame(moveTimerRef.current);
+      if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
+    };
+  }, []);
 
   // Fast GPU-Decoded Asset Preloader Screen (eliminates mid-game map/event pop-in!)
   if (!assetsReady) {
@@ -1169,7 +1269,7 @@ export default function App() {
 
       {/* FORK CHOICE FLOATING PROMPT */}
       {state.modal?.type === 'fork' && (
-        <div className="n-plaque fixed bottom-32 left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
+        <div className="n-plaque fixed bottom-[144px] left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
           {state.modal.options.map((optId) => {
             const target = NODE_BY_ID[optId];
             return (
@@ -1192,8 +1292,8 @@ export default function App() {
         </div>
       )}
 
-      {/* FLOATING ACTION DOCK RIGHT ABOVE RICHMAN-3 BOTTOM BAR: Skill + Bag + White/Silver/Gold 3-Dice + ROLL!! */}
-      <div className="pointer-events-none fixed bottom-[106px] right-32 z-20 flex flex-col items-end gap-2">
+      {/* FLOATING ACTION DOCK RIGHT ABOVE ENLARGED MANGA PROTAGONIST BAR: Skill + Bag + White/Silver/Gold 3-Dice + ROLL!! */}
+      <div className="pointer-events-none fixed bottom-[126px] right-32 z-20 flex flex-col items-end gap-2">
         {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
           <div className="pointer-events-auto flex items-center gap-2">
             {/* Strategy Item Bag Button */}
@@ -1301,8 +1401,8 @@ export default function App() {
         </div>
       </div>
 
-      {/* RICHMAN-3 STYLE FULL-WIDTH 4-SLOT MANGA PROTAGONIST HUD BAR! */}
-      <div className="manga-hud-bar pointer-events-auto fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-3 px-4 py-2.5">
+      {/* ENLARGED MANGA 4-SLOT PROTAGONIST HUD BAR WITH INTERACTIVE TOKEN BOUNCE FX! */}
+      <div className="manga-hud-bar pointer-events-auto fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-3 px-3.5 py-2.5">
         {state.players.map((pl, idx) => {
           const isTurn = idx === state.turnIndex;
           const ownedCount = Object.values(state.properties).filter((pr) => pr.ownerId === pl.id).length;
@@ -1313,55 +1413,87 @@ export default function App() {
                 sfx.playClick();
                 if (pl.id === activePlayer.id) setDrawerTab('team');
               }}
-              className={`relative flex items-center gap-3 rounded-2xl px-3 py-1.5 text-left transition-all cursor-pointer ${
+              className={`relative flex items-center gap-3 rounded-2xl px-3 py-1.5 text-left transition-all duration-200 cursor-pointer ${
                 isTurn
-                  ? 'manga-slot-active bg-gradient-to-r from-amber-50 via-yellow-50 to-white -translate-y-1.5'
+                  ? 'manga-slot-active bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100/90 -translate-y-1.5'
                   : pl.bankrupt
                     ? 'manga-slot bg-slate-300 opacity-35 grayscale'
-                    : 'manga-slot bg-amber-100/80 grayscale-[75%] brightness-90 opacity-85 hover:opacity-100'
+                    : 'manga-slot bg-amber-50/90 saturate-[0.58] brightness-95 opacity-90 hover:opacity-100 hover:saturate-100'
               }`}
             >
+              {/* Active Turn Golden Comic Badges (1P + ACTIVE!) */}
               {isTurn && (
-                <span className="absolute -top-3.5 left-3 rounded-full border-3 border-slate-950 bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-slate-950 shadow">
-                  ▶ 回合中
-                </span>
+                <>
+                  <span className="n-stroke-sm pointer-events-none absolute -top-4 left-2 z-20 -rotate-3 rounded-lg border-3 border-slate-950 bg-yellow-300 px-2 py-0.5 text-xs font-black text-amber-950 shadow">
+                    {idx + 1}P
+                  </span>
+                  <span className="pointer-events-none absolute -top-3.5 right-3 z-20 -skew-x-12 border-3 border-slate-950 bg-gradient-to-r from-amber-400 to-yellow-300 px-2.5 py-0.5 text-[11px] font-black tracking-wider text-slate-950 shadow">
+                    <span className="inline-block skew-x-12">ACTIVE</span>
+                  </span>
+                </>
               )}
-              <img
-                src={TRAINER_BY_ID[pl.trainerId].portrait}
-                alt={pl.name}
-                className="h-16 w-16 shrink-0 rounded-xl border-3 border-slate-950 object-cover bg-white"
-              />
+
+              {/* HUGE Cropped Manga Trainer Portrait (Breaks slightly above frame when active!) */}
+              <div
+                className={`relative shrink-0 overflow-hidden rounded-xl border-4 border-slate-950 bg-white shadow-[3px_3px_0_#0f172a] transition-transform duration-200 ${
+                  isTurn ? 'h-[86px] w-[86px] -mt-3 ring-3 ring-yellow-300' : 'h-[78px] w-[78px]'
+                }`}
+                style={{ borderColor: isTurn ? '#0f172a' : '#1e293b' }}
+              >
+                {isTurn && (
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-35"
+                    style={{
+                      background:
+                        'repeating-conic-gradient(from 0deg, #facc15 0deg 15deg, transparent 15deg 30deg)',
+                    }}
+                  />
+                )}
+                <img
+                  src={TRAINER_BY_ID[pl.trainerId].portrait}
+                  alt={pl.name}
+                  className="relative h-full w-full object-cover object-top scale-108"
+                />
+              </div>
+
+              {/* Bold Trainer Name + Chunky 2x2 Interactive Animated Stat Tokens! */}
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1.5 border-b-2 border-slate-900/15 pb-1">
                   <span
-                    className="text-base font-black truncate"
+                    className="text-lg font-black tracking-wide truncate leading-none"
                     style={{ color: isTurn ? pl.color : '#1e293b' }}
                   >
                     {pl.trainerId === 'rocket' ? '火箭隊' : pl.name}
                   </span>
                   {pl.nextBattleBuff && (
-                    <span className="rounded bg-rose-600 px-1.5 text-[10px] font-black text-white">
+                    <span className="shrink-0 rounded-md border-2 border-slate-950 bg-rose-600 px-1.5 py-0.2 text-[10px] font-black text-white">
                       BUFF
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs font-black text-slate-900">
-                  <span className="flex items-center gap-1 whitespace-nowrap">
-                    <CoinIcon className="w-4 h-4 shrink-0" />
-                    <AnimatedMoney value={pl.money} />
-                  </span>
-                  <span className="flex items-center gap-1 text-amber-700 whitespace-nowrap">
-                    <EnergyIcon className="w-4 h-4 shrink-0" />
-                    {pl.energy}
-                  </span>
-                  <span className="flex items-center gap-1 text-rose-700">
-                    <PokeBallIcon className="w-4 h-4 shrink-0" />
-                    {pl.pokemon.length}
-                  </span>
-                  <span className="flex items-center gap-1 text-sky-700">
-                    <GymIcon className="w-4 h-4 shrink-0" />
-                    {ownedCount}
-                  </span>
+
+                <div className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 text-sm sm:text-base">
+                  <AnimatedStatToken
+                    value={pl.money}
+                    prefix="₽"
+                    icon={<CoinIcon className="w-5 h-5" />}
+                    colorClass="text-slate-950"
+                  />
+                  <AnimatedStatToken
+                    value={pl.energy}
+                    icon={<EnergyIcon className="w-5 h-5" />}
+                    colorClass="text-amber-700"
+                  />
+                  <AnimatedStatToken
+                    value={pl.pokemon.length}
+                    icon={<PokeBallIcon className="w-5 h-5" />}
+                    colorClass="text-rose-700"
+                  />
+                  <AnimatedStatToken
+                    value={ownedCount}
+                    icon={<GymIcon className="w-5 h-5" />}
+                    colorClass="text-sky-700"
+                  />
                 </div>
               </div>
             </button>
@@ -1742,20 +1874,81 @@ export default function App() {
         );
       })()}
 
-      {/* 1C. Same-Tile Forced 1v1 Clash Intro Modal (Swap Pokémon + Live Type Matchup Preview!) */}
+      {/* 1C. Same-Tile Forced 1v1 Clash Intro Modal (Human Picks Fighter Whether Attacking OR Defending!) */}
       {state.modal?.type === 'clashIntro' && (() => {
-        const { opponentId, nodeId } = state.modal;
-        const opp = state.players.find((p) => p.id === opponentId)!;
-        const myParty = getPartyPokemon(activePlayer);
-        const myPool = myParty.length > 0 ? myParty : activePlayer.pokemon;
-        const defaultUid = pickBestTeamUids(activePlayer, 1)[0];
-        const chosenUid = myPool.some((m) => m.uid === clashPickUid) ? clashPickUid : defaultUid;
-        const myMon = myPool.find((m) => m.uid === chosenUid) || myPool[0];
+        const { attackerId, defenderId, nodeId } = state.modal;
+        const atk = state.players.find((p) => p.id === attackerId)!;
+        const def = state.players.find((p) => p.id === defenderId)!;
 
-        const oppUid = pickBestTeamUids(opp, 1)[0];
-        const oppMon = opp.pokemon.find((m) => m.uid === oppUid) || opp.pokemon[0];
-        const oppSp = oppMon ? POKEMON_BY_ID[oppMon.speciesId] : null;
-        const oppTypeMeta = oppSp ? TYPE_META[oppSp.type] : null;
+        const atkParty = getPartyPokemon(atk);
+        const atkPool = atkParty.length > 0 ? atkParty : atk.pokemon;
+        const atkDefaultUid = pickBestTeamUids(atk, 1)[0];
+        const atkChosenUid =
+          atk.isHuman && atkPool.some((m) => m.uid === clashPickUid) ? clashPickUid : atkDefaultUid;
+        const atkMon = atkPool.find((m) => m.uid === atkChosenUid) || atkPool[0];
+        const atkSp = atkMon ? POKEMON_BY_ID[atkMon.speciesId] : null;
+        const atkTypeMeta = atkSp ? TYPE_META[atkSp.type] : null;
+
+        const defParty = getPartyPokemon(def);
+        const defPool = defParty.length > 0 ? defParty : def.pokemon;
+        const defDefaultUid = pickBestTeamUids(def, 1)[0];
+        const defChosenUid =
+          def.isHuman && defPool.some((m) => m.uid === clashDefPickUid) ? clashDefPickUid : defDefaultUid;
+        const defMon = defPool.find((m) => m.uid === defChosenUid) || defPool[0];
+        const defSp = defMon ? POKEMON_BY_ID[defMon.speciesId] : null;
+        const defTypeMeta = defSp ? TYPE_META[defSp.type] : null;
+
+        const renderPartyStrip = (
+          sidePlayer: PlayerState,
+          pool: typeof atkPool,
+          selectedUid: string | undefined,
+          opponentSp: typeof atkSp,
+          onSelect: (uid: string) => void,
+          accentBorder: string,
+          accentBg: string,
+        ) => (
+          <div className="px-5 pb-3">
+            <div className="mb-1 text-left text-xs font-black text-slate-700">
+              👆 {sidePlayer.name} 選擇出戰寶可夢：
+            </div>
+            <div className="flex gap-2.5 overflow-x-auto rounded-2xl border-3 border-slate-900/20 bg-white/85 p-2.5">
+              {pool.map((m) => {
+                const sp = POKEMON_BY_ID[m.speciesId];
+                const tMeta = TYPE_META[sp.type];
+                const selected = m.uid === selectedUid;
+                const adv = opponentSp ? isSuperEffective(sp.type, opponentSp.type) : false;
+                const weak = opponentSp ? isSuperEffective(opponentSp.type, sp.type) : false;
+                return (
+                  <button
+                    key={m.uid}
+                    onClick={() => {
+                      sfx.playClick();
+                      onSelect(m.uid);
+                    }}
+                    className={`relative shrink-0 flex flex-col items-center rounded-2xl border-3 px-3 py-2 cursor-pointer transition ${
+                      selected
+                        ? `${accentBorder} ${accentBg} scale-105 shadow-md`
+                        : 'border-slate-300 bg-white opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    <span
+                      className={`mb-0.5 rounded-full px-2 py-0.5 text-[10px] font-black text-white ${
+                        adv ? 'bg-emerald-600' : weak ? 'bg-rose-600' : 'bg-slate-500'
+                      }`}
+                    >
+                      {adv ? '🔥 剋制!' : weak ? '⚠️ 被剋' : '⚔️ 均勢'}
+                    </span>
+                    <img src={getPokemonArt(m.speciesId)} alt="" className="h-12 w-12 object-contain" />
+                    <span className="text-xs font-black text-slate-900">{sp.name}</span>
+                    <span className="text-[10px] font-black" style={{ color: tMeta.color }}>
+                      {tMeta.name}・CP {calcPokemonCP(m, sidePlayer.trainerId)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
@@ -1763,57 +1956,57 @@ export default function App() {
               <div className="bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-6 py-4 text-white border-b-4 border-slate-950">
                 <div className="n-stroke text-3xl font-black">⚔️ 狹路相逢！1v1 單挑！</div>
                 <div className="mt-1 text-sm font-black text-amber-100">
-                  敗者付出 20% 現金並退後一格・點擊更換出戰寶可夢！
+                  敗者付出 15% 現金（上限 ₽1,800）並退後一格・點擊更換出戰寶可夢！
                 </div>
               </div>
 
               <div className="p-5 flex items-center justify-around gap-4">
                 <div className="flex flex-col items-center">
                   <img
-                    src={TRAINER_BY_ID[activePlayer.trainerId].portrait}
+                    src={TRAINER_BY_ID[atk.trainerId].portrait}
                     alt=""
-                    className="h-18 w-18 rounded-2xl border-4 border-slate-950 object-cover shadow"
+                    className="h-18 w-18 rounded-2xl border-4 border-slate-950 object-cover object-top shadow"
                   />
-                  <div className="mt-1 text-base font-black text-slate-900">{activePlayer.name}</div>
-                  {myMon && (() => {
-                    const mSp = POKEMON_BY_ID[myMon.speciesId];
-                    const mMeta = TYPE_META[mSp.type];
-                    return (
-                      <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-emerald-600 bg-emerald-50 px-5 py-2.5">
-                        <img src={getPokemonArt(myMon.speciesId)} alt="" className="h-22 w-22 object-contain" />
-                        <span className="text-base font-black text-slate-900">{mSp.name}</span>
-                        <div className="mt-0.5 flex items-center gap-1.5">
-                          <span className="rounded-full px-2 py-0.5 text-[11px] font-black text-white" style={{ background: mMeta.color }}>
-                            {mMeta.name}
-                          </span>
-                          <span className="text-xs font-black text-emerald-800">
-                            CP {calcPokemonCP(myMon, activePlayer.trainerId)}
-                          </span>
-                        </div>
+                  <div className="mt-1 text-base font-black text-slate-900">
+                    {atk.name} {atk.isHuman ? '(你)' : ''}
+                  </div>
+                  {atkMon && atkSp && atkTypeMeta && (
+                    <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-emerald-600 bg-emerald-50 px-5 py-2.5">
+                      <img src={getPokemonArt(atkMon.speciesId)} alt="" className="h-22 w-22 object-contain" />
+                      <span className="text-base font-black text-slate-900">{atkSp.name}</span>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        <span className="rounded-full px-2 py-0.5 text-[11px] font-black text-white" style={{ background: atkTypeMeta.color }}>
+                          {atkTypeMeta.name}
+                        </span>
+                        <span className="text-xs font-black text-emerald-800">
+                          CP {calcPokemonCP(atkMon, atk.trainerId)}
+                        </span>
                       </div>
-                    );
-                  })()}
+                    </div>
+                  )}
                 </div>
 
                 <div className="n-stroke text-5xl font-black text-amber-500">VS</div>
 
                 <div className="flex flex-col items-center">
                   <img
-                    src={TRAINER_BY_ID[opp.trainerId].portrait}
+                    src={TRAINER_BY_ID[def.trainerId].portrait}
                     alt=""
-                    className="h-18 w-18 rounded-2xl border-4 border-slate-950 object-cover shadow"
+                    className="h-18 w-18 rounded-2xl border-4 border-slate-950 object-cover object-top shadow"
                   />
-                  <div className="mt-1 text-base font-black text-slate-900">{opp.name}</div>
-                  {oppMon && oppSp && oppTypeMeta && (
+                  <div className="mt-1 text-base font-black text-slate-900">
+                    {def.name} {def.isHuman ? '(你)' : ''}
+                  </div>
+                  {defMon && defSp && defTypeMeta && (
                     <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-rose-600 bg-rose-50 px-5 py-2.5">
-                      <img src={getPokemonArt(oppMon.speciesId)} alt="" className="h-22 w-22 object-contain -scale-x-100" />
-                      <span className="text-base font-black text-slate-900">{oppSp.name}</span>
+                      <img src={getPokemonArt(defMon.speciesId)} alt="" className="h-22 w-22 object-contain -scale-x-100" />
+                      <span className="text-base font-black text-slate-900">{defSp.name}</span>
                       <div className="mt-0.5 flex items-center gap-1.5">
-                        <span className="rounded-full px-2 py-0.5 text-[11px] font-black text-white" style={{ background: oppTypeMeta.color }}>
-                          {oppTypeMeta.name}
+                        <span className="rounded-full px-2 py-0.5 text-[11px] font-black text-white" style={{ background: defTypeMeta.color }}>
+                          {defTypeMeta.name}
                         </span>
                         <span className="text-xs font-black text-rose-800">
-                          CP {calcPokemonCP(oppMon, opp.trainerId)}
+                          CP {calcPokemonCP(defMon, def.trainerId)}
                         </span>
                       </div>
                     </div>
@@ -1821,45 +2014,27 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Swappable Accompanying Party Strip with Live Type Matchup Badges! */}
-              <div className="px-5 pb-4">
-                <div className="flex gap-2.5 overflow-x-auto rounded-2xl border-3 border-slate-900/20 bg-white/80 p-2.5">
-                  {myPool.map((m) => {
-                    const sp = POKEMON_BY_ID[m.speciesId];
-                    const tMeta = TYPE_META[sp.type];
-                    const selected = m.uid === myMon?.uid;
-                    const adv = oppSp ? isSuperEffective(sp.type, oppSp.type) : false;
-                    const weak = oppSp ? isSuperEffective(oppSp.type, sp.type) : false;
-                    return (
-                      <button
-                        key={m.uid}
-                        onClick={() => {
-                          sfx.playClick();
-                          setClashPickUid(m.uid);
-                        }}
-                        className={`relative shrink-0 flex flex-col items-center rounded-2xl border-3 px-3 py-2 cursor-pointer transition ${
-                          selected
-                            ? 'border-emerald-600 bg-emerald-100 scale-105 shadow-md'
-                            : 'border-slate-300 bg-white opacity-80 hover:opacity-100'
-                        }`}
-                      >
-                        <span
-                          className={`mb-0.5 rounded-full px-2 py-0.5 text-[10px] font-black text-white ${
-                            adv ? 'bg-emerald-600' : weak ? 'bg-rose-600' : 'bg-slate-500'
-                          }`}
-                        >
-                          {adv ? '🔥 剋制!' : weak ? '⚠️ 被剋' : '⚔️ 均勢'}
-                        </span>
-                        <img src={getPokemonArt(m.speciesId)} alt="" className="h-12 w-12 object-contain" />
-                        <span className="text-xs font-black text-slate-900">{sp.name}</span>
-                        <span className="text-[10px] font-black" style={{ color: tMeta.color }}>
-                          {tMeta.name}・CP {calcPokemonCP(m, activePlayer.trainerId)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Swappable Party Strip(s) for whichever side(s) are Human! */}
+              {atk.isHuman &&
+                renderPartyStrip(
+                  atk,
+                  atkPool,
+                  atkMon?.uid,
+                  defSp,
+                  setClashPickUid,
+                  'border-emerald-600',
+                  'bg-emerald-100',
+                )}
+              {def.isHuman &&
+                renderPartyStrip(
+                  def,
+                  defPool,
+                  defMon?.uid,
+                  atkSp,
+                  setClashDefPickUid,
+                  'border-sky-600',
+                  'bg-sky-100',
+                )}
 
               <div className="px-5 pb-5">
                 <button
@@ -1869,16 +2044,17 @@ export default function App() {
                       type: 'battle',
                       context: {
                         mode: 'clash',
-                        attackerId: activePlayer.id,
-                        defenderId: opp.id,
+                        attackerId: atk.id,
+                        defenderId: def.id,
                         nodeId,
                         tollAtStake: 0,
                         energyCost: 0,
-                        attackerTeamUids: myMon ? [myMon.uid] : [],
-                        defenderPokemon: oppMon ? [oppMon] : [],
+                        attackerTeamUids: atkMon ? [atkMon.uid] : [],
+                        defenderPokemon: defMon ? [defMon] : [],
                       },
                     };
                     setClashPickUid('');
+                    setClashDefPickUid('');
                     setState(next);
                   }}
                   className="n-btn w-full rounded-2xl bg-gradient-to-b from-rose-500 to-red-700 py-4 text-2xl font-black text-white cursor-pointer"
@@ -1906,6 +2082,7 @@ export default function App() {
             if (berry) pl.inventory[berry] = Math.max(0, pl.inventory[berry] - 1);
             const sp = POKEMON_BY_ID[spId];
             next.ownedFamilies[sp.familyId] = pl.id;
+            registerSpecies(next, spId, pl.id);
             const lv = sp.id === 151 ? 15 : 4 + Math.floor(next.round / 4);
             pl.pokemon.push(
               createOwnedPokemon(spId, lv, {
@@ -1986,6 +2163,8 @@ export default function App() {
             tgt.pokemon.push(myMon);
             next.ownedFamilies[myMon.familyId] = tgt.id;
             next.ownedFamilies[tgtMon.familyId] = me.id;
+            registerSpecies(next, myMon.speciesId, tgt.id);
+            registerSpecies(next, tgtMon.speciesId, me.id);
             flashBanner(
               `🔄 連線交換成功！獲得【${POKEMON_BY_ID[tgtMon.speciesId].name}】！`,
             );
@@ -2009,6 +2188,7 @@ export default function App() {
               mon.friendship = 40;
               me.pokemon.push(mon);
               next.ownedFamilies[mon.familyId] = me.id;
+              registerSpecies(next, mon.speciesId, me.id);
               flashBanner(`🧸 替身娃娃偷換大成功！搶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`);
               setState(next);
               window.setTimeout(() => advanceTurn(next), 1400);
@@ -2272,19 +2452,19 @@ export default function App() {
               if (defenderHpMap[m.uid] !== undefined) m.hp = defenderHpMap[m.uid];
             });
 
-            // === SAME-TILE 1v1 CLASH RESOLUTION (Loser pays 20% cash + knocked back 1 tile!) ===
+            // === SAME-TILE 1v1 CLASH RESOLUTION (Capped 15% fine up to ₽1,800 + knocked back 1 tile!) ===
             if (ctx.mode === 'clash') {
               const winner = attackerWon ? atk : def;
               const loser = attackerWon ? def : atk;
               const winnerIdx = attackerWon ? atkIdx : defIdx;
               const loserIdx = attackerWon ? defIdx : atkIdx;
-              const fine = Math.max(100, Math.round(loser.money * 0.2));
+              const fine = calcClashFine(loser.money);
               loser.money -= fine;
               winner.money += fine;
               winner.battleWins += 1;
               loser.nodeId = findUnoccupiedBackNode(next.players, ctx.nodeId, loser.id);
               triggerCoins(-fine, loserIdx, winnerIdx, `💸 -₽${fine}`);
-              if (attackerWon) triggerConfetti();
+              if (winner.isHuman) triggerConfetti();
               flashBanner(`⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`);
               applyExpAndAdvance(next, winner, 120);
               return;
@@ -2296,7 +2476,7 @@ export default function App() {
               atk.winStreak += 1;
               atk.battleWins += 1;
               def.winStreak = 0;
-              triggerConfetti();
+              if (atk.isHuman) triggerConfetti();
               if (ctx.mode === 'siege') {
                 clearGymGarrisonForOwner(def, ctx.nodeId);
                 prop.ownerId = atk.id;
@@ -2304,17 +2484,37 @@ export default function App() {
                 prop.shieldEnergy = Math.round(prop.maxShieldEnergy * 0.6);
                 prop.defenderUids = [];
                 sfx.playConstruction();
-                grantTeamExp(atk, 150);
-                flashBanner(`🏰 攻館大捷！請指派寶可夢駐守【${NODE_BY_ID[ctx.nodeId].name}】！`);
-                next.modal = { type: 'property', nodeId: ctx.nodeId, justCaptured: true };
-                setState(next);
-                return;
+                if (atk.isHuman) {
+                  const { evolved } = grantTeamExp(atk, 150);
+                  for (const ev of evolved) registerSpecies(next, ev.toId, atk.id);
+                  flashBanner(`🏰 攻館大捷！請指派寶可夢駐守【${NODE_BY_ID[ctx.nodeId].name}】！`);
+                  next.modal = { type: 'property', nodeId: ctx.nodeId, justCaptured: true };
+                  setState(next);
+                  return;
+                } else {
+                  // Bug #2 Fix: AI won Siege against Human's Gym -> AI assigns its OWN garrison!
+                  const aiParty = getPartyPokemon(atk);
+                  if (aiParty.length > 1) {
+                    const pickCnt = aiParty.length >= 4 ? 2 : 1;
+                    const sorted = [...aiParty].sort(
+                      (a, b) => calcPokemonCP(a, atk.trainerId) - calcPokemonCP(b, atk.trainerId),
+                    );
+                    applyGymGarrison(
+                      atk,
+                      prop,
+                      sorted.slice(0, pickCnt).map((m) => m.uid),
+                    );
+                  }
+                  flashBanner(`🏰 ${atk.name} 攻下了【${NODE_BY_ID[ctx.nodeId].name}】並派兵駐守！`);
+                  applyExpAndAdvance(next, atk, 150);
+                  return;
+                }
               } else if (ctx.mode === 'team') {
                 atk.money += 400;
                 triggerCoins(400, atkIdx);
-                flashBanner('⚡ 3v3 羈絆團戰大勝！免付過路費再賺 ₽400！');
+                flashBanner(`⚡ ${atk.name} 5v5 羈絆團戰大勝！免付過路費再賺 ₽400！`);
               } else {
-                flashBanner('⚔️ 單挑勝利！免付過路費！');
+                flashBanner(`⚔️ ${atk.name} 單挑勝利！免付過路費！`);
               }
               applyExpAndAdvance(next, atk, 150);
             } else {
@@ -2481,9 +2681,25 @@ export default function App() {
             const pl = next.players[next.turnIndex];
             const mon = pl.pokemon.find((m) => m.uid === monUid);
             if (!mon || !pl.inventory.equipment[itemId]) return;
+            // Return previous equipment back to bag before swapping!
+            if (mon.equippedItem) {
+              pl.inventory.equipment[mon.equippedItem] =
+                (pl.inventory.equipment[mon.equippedItem] || 0) + 1;
+            }
             pl.inventory.equipment[itemId] -= 1;
             mon.equippedItem = itemId;
             sfx.playCoin();
+            setState(next);
+          }}
+          onUnequipItem={(monUid) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const mon = pl.pokemon.find((m) => m.uid === monUid);
+            if (!mon || !mon.equippedItem) return;
+            const prevId = mon.equippedItem;
+            pl.inventory.equipment[prevId] = (pl.inventory.equipment[prevId] || 0) + 1;
+            mon.equippedItem = undefined;
+            sfx.playClick();
             setState(next);
           }}
           onClose={() => setDrawerTab(null)}
@@ -2534,6 +2750,7 @@ export default function App() {
             sfx.playFanfare();
             triggerConfetti();
             if (evolved) {
+              registerSpecies(next, evolved.toId, pl.id);
               sfx.playCry(evolved.toId);
               next.modal = { type: 'evolution', playerId: pl.id, ...evolved };
             } else {

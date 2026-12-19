@@ -915,8 +915,8 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         onWheel={handleWheel}
       />
 
-      {/* Circular Radar Minimap & Full-Island Overview Toggle (sits cleanly above Richman-3 bottom bar!) */}
-      <div className="pointer-events-auto fixed bottom-28 right-4 z-20">
+      {/* Circular Radar Minimap & Full-Island Overview Toggle (sits cleanly above enlarged manga bottom bar!) */}
+      <div className="pointer-events-auto fixed bottom-[126px] right-4 z-20">
         <button
           onClick={() => {
             setOverview((o) => !o);
