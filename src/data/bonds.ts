@@ -267,6 +267,14 @@ const THEME_BONDS: BondDef[] = [
     defBonus: 0.18,
     desc: '鬼斯・卡拉卡拉・瓦斯彈',
   },
+  { id: 'johto_starters', name: '城都御三家', category: 'theme', icon: '🏅', color: '#B45309', familyIds: [152, 155, 158], minCount: 2, atkBonus: 0.22, defBonus: 0.18, energyBonus: 20, desc: '菊草葉・火球鼠・小鋸鱷' },
+  { id: 'legendary_beasts', name: '傳說三聖獸', category: 'theme', icon: '🌈', color: '#D97706', familyIds: [243, 244, 245], minCount: 2, atkBonus: 0.28, defBonus: 0.22, energyBonus: 35, desc: '雷公・炎帝・水君' },
+  { id: 'gold_silver_gods', name: '金銀雙神', category: 'theme', icon: '🕊️', color: '#CA8A04', familyIds: [249, 250], minCount: 2, atkBonus: 0.3, defBonus: 0.25, energyBonus: 40, desc: '洛奇亞・鳳王' },
+  { id: 'eevee_light_dark', name: '伊布光暗進化', category: 'theme', icon: '☀️', color: '#7C3AED', familyIds: [133], minCount: 2, atkBonus: 0.18, defBonus: 0.18, desc: '太陽伊布・月亮伊布' },
+  { id: 'ilex_guardians', name: '桐樹林守護者', category: 'theme', icon: '🌳', color: '#65A30D', familyIds: [251, 214, 193], minCount: 2, atkBonus: 0.24, defBonus: 0.2, desc: '時拉比・赫拉克羅斯・蜻蜻蜓' },
+  { id: 'goldenrod_farm', name: '滿金牧場', category: 'theme', icon: '🥛', color: '#DB2777', familyIds: [241, 179, 231], minCount: 2, atkBonus: 0.16, defBonus: 0.24, desc: '大奶罐・咩利羊・小小象' },
+  { id: 'lighthouse_steel', name: '淺蔥燈塔鋼鐵陣', category: 'theme', icon: '🗼', color: '#64748B', familyIds: [81, 95, 227], minCount: 2, atkBonus: 0.14, defBonus: 0.26, desc: '小磁怪・大岩蛇・盔甲鳥' },
+  { id: 'dragon_den', name: '煙墨龍穴', category: 'theme', icon: '🐉', color: '#4338CA', familyIds: [147, 246, 443], minCount: 2, atkBonus: 0.26, defBonus: 0.16, desc: '迷你龍・幼基拉斯・圓陸鯊' },
 ];
 
 export const ALL_BONDS: BondDef[] = [...TYPE_BONDS, ...THEME_BONDS];

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { getActiveMap } from '../data/maps';
 import { THEME_BONDS_LIST } from '../data/bonds';
 import { ITEM_BY_ID } from '../data/items';
 import { NODE_BY_ID } from '../data/mapKanto';
@@ -74,7 +75,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
               { id: 'team', label: `🐾 隊伍 (${player.pokemon.length})` },
               { id: 'bonds', label: `✨ 羈絆 (${bondInfo.activeBonds.length})` },
               { id: 'pokedex', label: `📖 圖鑑 (${registeredCount}/${POKEMON_LIST.length})` },
-              { id: 'quest', label: `🌟 夢幻 ${player.mewClues}/3` },
+              { id: 'quest', label: `🌟 ${getActiveMap().mythicalName} ${player.mewClues}/3` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -494,9 +495,9 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
           {tab === 'quest' && (
             <div className="space-y-5">
               <div className="rounded-3xl border-3 border-pink-400 bg-gradient-to-br from-pink-50 to-purple-100 p-6 flex items-center gap-6">
-                <img src={getPokemonArt(151)} alt="夢幻" className="h-36 w-36 object-contain animate-bob" />
+                <img src={getPokemonArt(getActiveMap().mythicalSpeciesId)} alt={getActiveMap().mythicalName} className="h-36 w-36 object-contain animate-bob" />
                 <div className="flex-1">
-                  <div className="text-2xl font-black text-pink-900">夢幻遺跡線索</div>
+                  <div className="text-2xl font-black text-pink-900">{getActiveMap().mythicalName}線索</div>
                   <div className="mt-4 flex items-center gap-3">
                     {[1, 2, 3].map((idx) => (
                       <div
@@ -525,7 +526,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
                     bossCheck.unlocked ? 'bg-emerald-500 text-white' : 'bg-amber-200 text-amber-950'
                   }`}
                 >
-                  {bossCheck.unlocked ? '石英高原已開放挑戰！' : '集滿夢幻 / 4 道館解鎖'}
+                  {bossCheck.unlocked ? `${getActiveMap().leagueName}已開放挑戰！` : `集滿${getActiveMap().mythicalName} / 4 道館解鎖`}
                 </div>
               </div>
             </div>

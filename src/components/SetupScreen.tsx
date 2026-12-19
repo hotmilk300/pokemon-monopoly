@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { getPokemonArt, POKEMON_BY_ID } from '../data/pokemon';
 import { TRAINERS, TRAINER_AVATAR_POS, TRAINER_BY_ID } from '../data/trainers';
 import { sfx } from '../engine/audio';
-import { AiDifficulty, GameConfig, GameState, TrainerId } from '../types/game';
+import { AiDifficulty, GameConfig, GameState, RegionMapId, TrainerId } from '../types/game';
+import { applyMap, REGION_MAPS } from '../data/maps';
 import { DiceIcon, PokeBallIcon } from './GameIcons';
 
 interface SetupScreenProps {
@@ -22,6 +23,13 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const [humanFlags, setHumanFlags] = useState<boolean[]>([true, false, false, false]);
   const [maxRounds, setMaxRounds] = useState<number>(20);
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('normal');
+  const [mapId, setMapId] = useState<RegionMapId>('kanto');
+  const switchMap = (id: RegionMapId) => {
+    sfx.playClick();
+    applyMap(id);
+    setMapId(id);
+    setSelectedIds(id === 'johto' ? ['ash', 'cynthia', 'gold', 'rocket'] : ['ash', 'cynthia', 'sabrina', 'rocket']);
+  };
 
   const toggleTrainer = (id: TrainerId) => {
     sfx.playClick();
@@ -39,6 +47,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     if (selectedIds.length !== 4) return;
     sfx.playFanfare();
     onStartGame({
+      mapId,
       maxRounds,
       battleSpeed: 1,
       aiDifficulty,
@@ -80,6 +89,15 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               繼續遊玩
             </button>
           )}
+          <div className="flex items-center gap-1 rounded-xl border-[2.5px] border-[#3B3532] bg-[#FAF6EE] p-1 text-xs font-black text-[#3B3532] shadow-[3px_3px_0_#3B3532]">
+            <span className="px-1.5 text-[#7C736B]">🗺️</span>
+            {(['kanto', 'johto'] as RegionMapId[]).map((id) => (
+              <button key={id} onClick={() => switchMap(id)}
+                className={`rounded-lg px-2.5 py-1 cursor-pointer transition ${mapId === id ? 'bg-[#3B3532] text-[#F2DFB0]' : 'hover:bg-[#EFE5D1]'}`}>
+                {REGION_MAPS[id].name}
+              </button>
+            ))}
+          </div>
           {/* 3-Tier AI Difficulty Selector */}
           <div className="flex items-center gap-1 rounded-xl border-[2.5px] border-[#3B3532] bg-[#FAF6EE] p-1 text-xs font-black text-[#3B3532] shadow-[3px_3px_0_#3B3532]">
             <span className="px-1.5 text-[#7C736B]">AI</span>

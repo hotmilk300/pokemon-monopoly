@@ -116,7 +116,7 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
 
   const trainerBonus =
     (player.trainerId === 'cynthia' ? 0.12 : 0) +
-    (player.trainerId === 'lance' &&
+    ((player.trainerId === 'lance' || player.trainerId === 'clair') &&
     (sp.rarity >= 2 || sp.type === 'dragon' || LANCE_FLYING_IDS.has(sp.id))
       ? 0.18
       : 0);

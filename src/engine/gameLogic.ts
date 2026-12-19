@@ -7,6 +7,7 @@ import {
   POKEMON_BY_ID,
 } from '../data/pokemon';
 import { TRAINER_BY_ID } from '../data/trainers';
+import { getActiveMap } from '../data/maps';
 import {
   ActiveBond,
   DiceKind,
@@ -53,13 +54,13 @@ export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
     def *= 1.06;
   }
 
-  if (trainerId === 'misty' && sp.type === 'water') {
+  if ((trainerId === 'misty' && sp.type === 'water') || (trainerId === 'whitney' && sp.type === 'normal')) {
     atk *= 1.2;
     def *= 1.2;
-  } else if (trainerId === 'sabrina' && (sp.type === 'psychic' || sp.type === 'poison')) {
+  } else if ((trainerId === 'sabrina' || trainerId === 'silver') && (sp.type === 'psychic' || sp.type === 'poison')) {
     atk *= 1.15;
     def *= 1.15;
-  } else if (trainerId === 'lance' && (sp.type === 'dragon' || LANCE_FLYING_IDS.has(sp.id))) {
+  } else if ((trainerId === 'lance' || trainerId === 'clair') && (sp.type === 'dragon' || LANCE_FLYING_IDS.has(sp.id))) {
     atk *= 1.15;
     def *= 1.15;
   } else if (trainerId === 'cynthia') {
@@ -113,7 +114,7 @@ export function grantTeamExp(
 ): { evolved: { fromId: number; toId: number; monName: string }[] } {
   const evolved: { fromId: number; toId: number; monName: string }[] = [];
   const hasExpShare = player.pokemon.some((m) => m.equippedItem === 'expShare');
-  const redBonus = player.trainerId === 'red' ? 1.08 : 1;
+  const redBonus = (player.trainerId === 'red' || player.trainerId === 'gold') ? 1.08 : 1;
   const totalExp = Math.round(baseExp * (hasExpShare ? 1.35 : 1) * redBonus);
 
   for (const mon of player.pokemon) {
@@ -371,7 +372,7 @@ export function createNewGame(config: GameConfig): {
   const maxPicks = Math.max(
     ...players.map((p) => {
       const rule = TRAINER_BY_ID[p.trainerId].draftRule;
-      return rule === 'rocket' ? 5 : rule === 'cynthia' ? 3 : 4;
+      return rule === 'rocket' ? 5 : rule === 'cynthia' || rule === 'whitney' ? 3 : 4;
     }),
   );
 
@@ -381,7 +382,7 @@ export function createNewGame(config: GameConfig): {
       const pl = players[idx];
       if (!pl) continue;
       const rule = TRAINER_BY_ID[pl.trainerId].draftRule;
-      const targetCount = rule === 'rocket' ? 5 : rule === 'cynthia' ? 3 : 4;
+      const targetCount = rule === 'rocket' ? 5 : rule === 'cynthia' || rule === 'whitney' ? 3 : 4;
       if (round >= targetCount) continue;
 
       const sp = rule === 'cynthia' ? pickRandomFrom(elitePool) : pickRandomFrom(commonPool);
@@ -676,7 +677,7 @@ export function canUnlockFinalBoss(state: GameState, player: PlayerState): {
   unlocked: boolean;
   reason: string;
 } {
-  if (player.hasMew) return { unlocked: true, reason: '持有幻獸【夢幻】！' };
+  if (player.hasMew) return { unlocked: true, reason: `持有幻獸【${getActiveMap().mythicalName}】！` };
   const gymCount = Object.values(state.properties).filter(
     (p) => p.ownerId === player.id && NODE_BY_ID[p.nodeId].type === 'gym',
   ).length;
@@ -688,16 +689,17 @@ export function canUnlockFinalBoss(state: GameState, player: PlayerState): {
   }
   return {
     unlocked: false,
-    reason: `收服夢幻、佔領 4 座道館、或培養 2 隻 Lv.14 以上寶可夢即可解鎖！`,
+    reason: `收服${getActiveMap().mythicalName}、佔領 4 座道館、或培養 2 隻 Lv.14 以上寶可夢即可解鎖！`,
   };
 }
 
 // Create the legendary Final Boss squad (intentionally brutal without Mew, ~78% win with Mew, ~40% with extreme maxed bonds!)
 export function createFinalBossSquad(): OwnedPokemon[] {
+  const ids = getActiveMap().bossSpeciesIds;
   return [
-    createOwnedPokemon(150, 19, { friendship: 100 }), // 超夢 Lv.19
-    createOwnedPokemon(149, 18, { friendship: 100 }), // 快龍 Lv.18
-    createOwnedPokemon(145, 18, { friendship: 100 }), // 閃電鳥 Lv.18
+    createOwnedPokemon(ids[0], 19, { friendship: 100 }),
+    createOwnedPokemon(ids[1], 18, { friendship: 100 }),
+    createOwnedPokemon(ids[2], 18, { friendship: 100 }),
   ];
 }
 
@@ -858,7 +860,7 @@ export function computeAttackDamage(
 
   const isWeakToDef = isSuperEffective(dsp.type, asp.type);
   const ashReversal = atkTrainerId === 'ash' && isWeakToDef ? 1.25 : 1;
-  const brockDef = defTrainerId === 'brock' ? 1.2 : 1;
+  const brockDef = (defTrainerId === 'brock' || defTrainerId === 'jasmine') ? 1.2 : 1;
   const beltSe = se && attacker.equippedItem === 'expertBelt' ? 1.2 : 1;
 
   const baseCrit = aStats.spd >= 100 ? 0.16 : 0.1;
@@ -901,7 +903,7 @@ export function resolveHeadlessAutoChess(
   const defBonds = evaluateBonds(defMons);
   const gymDefMult = prop ? (prop.level === 3 ? 1.38 : prop.level === 2 ? 1.25 : 1.15) : 1.0;
   const dojoMult = prop?.specialization === 'dojo' ? 1.18 : 1.0;
-  const lanceBonus = attacker.trainerId === 'lance' ? 0.15 : 0;
+  const lanceBonus = (attacker.trainerId === 'lance' || attacker.trainerId === 'clair') ? 0.15 : 0;
   const atkDmgMult = 1 + (attacker.nextBattleBuff?.dmgBonus || 0) + lanceBonus;
   const atkCrit = attacker.nextBattleBuff?.critBonus || 0;
   const pierce = attacker.nextBattleBuff?.shieldPierce || 0;
@@ -1151,6 +1153,7 @@ export function migrateSaveState(raw: unknown): GameState | null {
     });
 
     const cfg: GameConfig = {
+      mapId: s.config?.mapId === 'johto' ? 'johto' : 'kanto',
       maxRounds: typeof s.config?.maxRounds === 'number' ? s.config.maxRounds : 20,
       battleSpeed: s.config?.battleSpeed === 2 ? 2 : 1,
       aiDifficulty:

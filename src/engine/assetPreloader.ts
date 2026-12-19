@@ -7,6 +7,7 @@ export const IMAGE_CACHE: Record<string, HTMLImageElement> = {};
 const CORE_ASSETS: Record<string, string> = {
   loading_cover: './assets/bg/loading_cover.jpg',
   backdrop: './assets/bg/kanto_island.jpg',
+  backdrop_johto: './assets/bg/johto_island.jpg',
   arena_autochess: './assets/bg/arena-autochess.jpg',
   arena_grass: './assets/bg/arena-grass.jpg',
   // Morandi Acrylic-Marker Kanto Buildings
@@ -72,7 +73,7 @@ const CORE_ASSETS: Record<string, string> = {
   ds_mewtwo: './assets/destiny/mewtwo_pressure.jpg',
 };
 
-const TRAINER_IDS = ['ash', 'red', 'misty', 'rocket', 'cynthia', 'brock', 'sabrina', 'lance'];
+const TRAINER_IDS = ['ash', 'red', 'misty', 'rocket', 'cynthia', 'brock', 'sabrina', 'lance', 'gold', 'silver', 'whitney', 'jasmine', 'clair'];
 
 function loadAndDecode(key: string, src: string): Promise<void> {
   const existing = IMAGE_CACHE[key];
@@ -124,7 +125,7 @@ export function preloadCoreAssets(onProgress?: (pct: number) => void): Promise<v
 
 // Preload all Pokémon sprites currently owned by players (plus Boss & Mew!)
 export function preloadGamePokemon(state: GameState): Promise<void> {
-  const ids = new Set<number>([150, 151, 149, 145]);
+  const ids = new Set<number>([150, 151, 149, 145, 249, 250, 248, 251]);
   for (const p of state.players) {
     for (const m of p.pokemon) ids.add(m.speciesId);
   }

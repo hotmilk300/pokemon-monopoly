@@ -161,7 +161,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       : 1.0;
   const dojoAtkMult = context.gymSpec === 'dojo' ? 1.18 : 1.0;
   const lanceSiegeBonus =
-    attacker.trainerId === 'lance' && (context.mode === 'siege' || context.mode === 'team')
+    (attacker.trainerId === 'lance' || attacker.trainerId === 'clair') && (context.mode === 'siege' || context.mode === 'team')
       ? 0.15
       : 0;
   const atkBuffDmg = 1 + (attacker.nextBattleBuff?.dmgBonus || 0) + lanceSiegeBonus;

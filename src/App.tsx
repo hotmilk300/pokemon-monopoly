@@ -27,6 +27,7 @@ import { VictoryModal } from './components/VictoryModal';
 import { WildCatchModal } from './components/WildCatchModal';
 import { EVENT_CARDS } from './data/events';
 import { KANTO_NODES, NODE_BY_ID } from './data/mapKanto';
+import { applyMap, getActiveMap } from './data/maps';
 import { getPokemonArt, isSuperEffective, POKEMON_BY_ID, TYPE_META } from './data/pokemon';
 import { TRAINER_AVATAR_POS, TRAINER_BY_ID } from './data/trainers';
 import { preloadCoreAssets, preloadGamePokemon } from './engine/assetPreloader';
@@ -90,6 +91,11 @@ const TRAINER_SKILL_BG: Record<TrainerId, string> = {
   brock: './assets/destiny/dojo_sparring.jpg',
   sabrina: './assets/destiny/abra_teleport.jpg',
   lance: './assets/destiny/mewtwo_pressure.jpg',
+  gold: './assets/scenes/boss_gate.jpg',
+  silver: './assets/destiny/abra_teleport.jpg',
+  whitney: './assets/destiny/lapras_ferry.jpg',
+  jasmine: './assets/destiny/dojo_sparring.jpg',
+  clair: './assets/destiny/mewtwo_pressure.jpg',
 };
 
 function cloneState(s: GameState): GameState {
@@ -158,7 +164,7 @@ function pickAiForkChoice(
         else if (prop?.ownerId && prop.ownerId !== player.id) score -= 18 * prop.level;
       } else if (n.type === 'safari' && player.money >= 1400) {
         score += 24;
-      } else if (n.type === 'shrine' && !player.hasMew && !state.ownedFamilies[151]) {
+      } else if (n.type === 'shrine' && !player.hasMew && !state.ownedFamilies[getActiveMap().mythicalSpeciesId]) {
         score += diff === 'hard' ? 28 : 18;
       } else if (n.type === 'mart' && player.money >= 2400) {
         score += 15;
@@ -338,7 +344,7 @@ export default function App() {
         } else if (clean.includes('夢幻') || clean.includes('線索') || clean.includes('神殿')) {
           image = './assets/scenes/mew_shrine.jpg';
           accent = 'linear-gradient(135deg, #ec4899, #8b5cf6)';
-          pokemonId = pokemonId ?? 151;
+          pokemonId = pokemonId ?? getActiveMap().mythicalSpeciesId;
         } else if (clean.includes('石英高原') || clean.includes('魔王')) {
           image = './assets/scenes/boss_gate.jpg';
           accent = 'linear-gradient(135deg, #d97706, #dc2626)';
@@ -404,6 +410,7 @@ export default function App() {
   }, [state]);
 
   const handleStartNewGame = (config: GameConfig) => {
+    applyMap(config.mapId);
     const { state: init, draftReveals: reveals } = createNewGame(config);
     setDraftReveals(reveals);
     setState(init);
@@ -413,7 +420,9 @@ export default function App() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return;
-      const migrated = migrateSaveState(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      applyMap(parsed?.config?.mapId);
+      const migrated = migrateSaveState(parsed);
       if (migrated) {
         setState(migrated);
       } else {
@@ -715,7 +724,7 @@ export default function App() {
               prop.ownerId = player.id;
               prop.acquiredRound = next.round;
               // Fix Bug #3: Brock's +30% Max Shield Energy applies to AI Brock too!
-              if (node.type === 'gym' && player.trainerId === 'brock') {
+              if (node.type === 'gym' && (player.trainerId === 'brock' || player.trainerId === 'jasmine')) {
                 prop.maxShieldEnergy = Math.round(180 * 1.3);
               }
               prop.shieldEnergy = prop.maxShieldEnergy;
@@ -1029,18 +1038,18 @@ export default function App() {
         }
 
         if (node.type === 'shrine') {
-          if (!player.hasMew && !next.ownedFamilies[151]) {
+          if (!player.hasMew && !next.ownedFamilies[getActiveMap().mythicalSpeciesId]) {
             player.mewClues = Math.min(3, player.mewClues + 1);
             if (player.mewClues >= 3 && Math.random() < 0.55) {
               player.hasMew = true;
-              next.ownedFamilies[151] = player.id;
-              registerSpecies(next, 151, player.id);
-              player.pokemon.push(createOwnedPokemon(151, 14, { friendship: 90, round: next.round }));
-              next.logs.unshift(`✨ 驚報！${player.name} 在遺跡神殿收服了傳說幻獸【夢幻】！！`);
-              finishTurnWithBeat(next, { banner: `✨ ${player.name} 收服了幻獸【夢幻】！！` });
+              next.ownedFamilies[getActiveMap().mythicalSpeciesId] = player.id;
+              registerSpecies(next, getActiveMap().mythicalSpeciesId, player.id);
+              player.pokemon.push(createOwnedPokemon(getActiveMap().mythicalSpeciesId, 14, { friendship: 90, round: next.round }));
+              next.logs.unshift(`✨ 驚報！${player.name} 在${getActiveMap().shrineName}收服了傳說幻獸【${getActiveMap().mythicalName}】！！`);
+              finishTurnWithBeat(next, { banner: `✨ ${player.name} 收服了幻獸【${getActiveMap().mythicalName}】！！` });
               return;
             } else {
-              finishTurnWithBeat(next, { banner: `✨ ${player.name} 在夢幻神殿找到線索 (${player.mewClues}/3)！` });
+              finishTurnWithBeat(next, { banner: `✨ ${player.name} 在${getActiveMap().shrineName}找到線索 (${player.mewClues}/3)！` });
               return;
             }
           }
@@ -1061,7 +1070,7 @@ export default function App() {
           });
           if (eff.moneyDelta) player.money += eff.moneyDelta;
           if (eff.energyDelta) player.energy = Math.min(player.maxEnergy, player.energy + eff.energyDelta);
-          if (player.trainerId === 'sabrina') player.energy = Math.min(player.maxEnergy, player.energy + 25);
+          if ((player.trainerId === 'sabrina' || player.trainerId === 'silver')) player.energy = Math.min(player.maxEnergy, player.energy + 25);
           if (eff.expAll) {
             const { evolved } = grantTeamExp(player, eff.expAll);
             for (const ev of evolved) registerSpecies(next, ev.toId, player.id);
@@ -1116,7 +1125,7 @@ export default function App() {
               return;
             }
           } else {
-            finishTurnWithBeat(next, { banner: `👑 ${player.name} 抵達石英高原獲得聯盟加碼 ₽1,000！` });
+            finishTurnWithBeat(next, { banner: `👑 ${player.name} 抵達${getActiveMap().leagueName}獲得聯盟加碼 ₽1,000！` });
             return;
           }
         }
@@ -1212,7 +1221,7 @@ export default function App() {
       } else if (node.type === 'league') {
         next.modal = { type: 'bossGate', nodeId };
       } else if (node.type === 'center' || node.type === 'start') {
-        const fee = node.type === 'start' || player.trainerId === 'brock' ? 0 : 300;
+        const fee = node.type === 'start' || (player.trainerId === 'brock' || player.trainerId === 'jasmine') ? 0 : 300;
         if (player.money >= fee) player.money -= fee;
         player.pokemon.forEach((m) => {
           m.hp = m.maxHp;
@@ -1275,7 +1284,7 @@ export default function App() {
               totalGain,
               next.turnIndex,
               undefined,
-              specProfit > 0 ? `👑 俸祿+特產 +₽${totalGain.toLocaleString()}` : `👑 石英俸祿 +₽1,200`,
+              specProfit > 0 ? `👑 俸祿+特產 +₽${totalGain.toLocaleString()}` : `👑 ${getActiveMap().leagueName}俸祿 +₽1,200`,
             );
           }
 
@@ -1475,7 +1484,8 @@ export default function App() {
         pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), critBonus: 0.3 };
         subBadge = 'HP+35%・暴擊+30%・+60⚡';
         break;
-      case 'red': {
+      case 'red':
+      case 'gold': {
         const { evolved } = grantTeamExp(pl, 80);
         for (const ev of evolved) registerSpecies(next, ev.toId, pl.id);
         pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), dmgBonus: 0.15 };
@@ -1486,6 +1496,7 @@ export default function App() {
         break;
       }
       case 'misty':
+      case 'whitney':
         pl.money += 1100;
         triggerCoins(1100, next.turnIndex);
         Object.values(next.properties).forEach((pr) => {
@@ -1522,6 +1533,7 @@ export default function App() {
         subBadge = '下戰全隊傷害 +30%・+80⚡';
         break;
       case 'brock':
+      case 'jasmine':
         pl.money += 500;
         triggerCoins(500, next.turnIndex);
         Object.values(next.properties).forEach((pr) => {
@@ -1533,6 +1545,7 @@ export default function App() {
         subBadge = '守軍滿血滿盾・+₽500';
         break;
       case 'sabrina':
+      case 'silver':
         if (Math.random() < 0.5) {
           pl.inventory.remoteDice += 1;
           subBadge = '遙控骰×1・+30⚡';
@@ -1543,6 +1556,7 @@ export default function App() {
         pl.energy = Math.min(pl.maxEnergy, pl.energy + 30);
         break;
       case 'lance':
+      case 'clair':
         pl.money += 900;
         triggerCoins(900, next.turnIndex);
         pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
@@ -1734,7 +1748,7 @@ export default function App() {
             { id: 'team', icon: <PokeBallIcon className="w-7 h-7" />, title: '隊伍' },
             { id: 'bonds', icon: <BondIcon className="w-7 h-7" />, title: '羈絆' },
             { id: 'pokedex', icon: <GymIcon className="w-7 h-7" />, title: '圖鑑' },
-            { id: 'quest', icon: <CrownIcon className="w-7 h-7" />, title: '夢幻任務' },
+            { id: 'quest', icon: <CrownIcon className="w-7 h-7" />, title: `${getActiveMap().mythicalName}任務` },
           ].map((btn) => (
             <button
               key={btn.id}
@@ -2019,7 +2033,7 @@ export default function App() {
             prop.ownerId = pl.id;
             prop.acquiredRound = next.round;
             // Brock's passive: +30% Max Shield Energy on Gyms!
-            if (node.type === 'gym' && pl.trainerId === 'brock') {
+            if (node.type === 'gym' && (pl.trainerId === 'brock' || pl.trainerId === 'jasmine')) {
               prop.maxShieldEnergy = Math.round(180 * 1.3);
             }
             prop.shieldEnergy = prop.maxShieldEnergy;
@@ -2108,7 +2122,7 @@ export default function App() {
             pl.money -= spec.buyPrice;
             pl.inventory.specialties[spec.id] = (pl.inventory.specialties[spec.id] || 0) + 1;
             triggerCoins(-spec.buyPrice, next.turnIndex);
-            flashBanner(`📦 進貨了【${spec.name}】，帶去石英高原高價賣出！`);
+            flashBanner(`📦 進貨了【${spec.name}】，帶去${getActiveMap().leagueName}高價賣出！`);
             setState(next);
           }}
           onPayToll={() => {
@@ -2641,14 +2655,14 @@ export default function App() {
             const sp = POKEMON_BY_ID[spId];
             next.ownedFamilies[sp.familyId] = pl.id;
             registerSpecies(next, spId, pl.id);
-            const lv = sp.id === 151 ? 15 : 4 + Math.floor(next.round / 4);
+            const lv = sp.id === getActiveMap().mythicalSpeciesId ? 15 : 4 + Math.floor(next.round / 4);
             pl.pokemon.push(
               createOwnedPokemon(spId, lv, {
-                friendship: sp.id === 151 ? 90 : 45,
+                friendship: sp.id === getActiveMap().mythicalSpeciesId ? 90 : 45,
                 round: next.round,
               }),
             );
-            if (sp.id === 151) {
+            if (sp.id === getActiveMap().mythicalSpeciesId) {
               pl.hasMew = true;
               pl.bossUnlocked = true;
             }
@@ -2864,7 +2878,7 @@ export default function App() {
             if (!card) return;
             const variant = card.variants?.[variantIdx] || card.variants?.[0];
 
-            if (pl.trainerId === 'sabrina') {
+            if ((pl.trainerId === 'sabrina' || pl.trainerId === 'silver')) {
               pl.energy = Math.min(pl.maxEnergy, pl.energy + 25);
             }
 
@@ -2969,13 +2983,13 @@ export default function App() {
               style={{ backgroundImage: `url('./assets/scenes/mew_shrine.jpg')` }}
             >
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-purple-950/85 via-transparent to-purple-950/20" />
-              <div className="n-stroke relative z-10 text-3xl font-black">✨ 夢幻遺跡神殿</div>
+              <div className="n-stroke relative z-10 text-3xl font-black">✨ {getActiveMap().shrineName}</div>
             </div>
             <div className="p-5 flex flex-col items-center">
               <div className="rounded-full border-3 border-slate-950 bg-pink-100 px-4 py-1 text-sm font-black text-purple-900">
-                夢幻線索進度：{activePlayer.mewClues} / 3
+                {getActiveMap().mythicalName}線索進度：{activePlayer.mewClues} / 3
               </div>
-              {state.ownedFamilies[151] ? (
+              {state.ownedFamilies[getActiveMap().mythicalSpeciesId] ? (
                 <button
                   onClick={() => {
                     const next = cloneState(state);
@@ -2996,7 +3010,7 @@ export default function App() {
                     next.modal = {
                       type: 'wild',
                       nodeId: 37,
-                      speciesId: 151,
+                      speciesId: getActiveMap().mythicalSpeciesId,
                       isTraining: false,
                       isMew: true,
                     };
@@ -3004,7 +3018,7 @@ export default function App() {
                   }}
                   className="n-btn mt-4 w-full rounded-2xl bg-gradient-to-r from-pink-500 to-amber-500 py-3.5 text-lg font-black text-white cursor-pointer"
                 >
-                  <span className="n-stroke-sm">✨ 喚出夢幻！</span>
+                  <span className="n-stroke-sm">✨ 喚出{getActiveMap().mythicalName}！</span>
                 </button>
               ) : (
                 <button
@@ -3014,7 +3028,7 @@ export default function App() {
                     pl.mewClues = Math.min(3, pl.mewClues + 1);
                     pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
                     sfx.playFanfare();
-                    finishTurnWithBeat(next, { banner: `✨ 夢幻線索 ${pl.mewClues}/3` });
+                    finishTurnWithBeat(next, { banner: `✨ ${getActiveMap().mythicalName}線索 ${pl.mewClues}/3` });
                   }}
                   className="n-btn mt-4 w-full rounded-2xl bg-gradient-to-r from-pink-500 to-purple-600 py-3 text-base font-black text-white cursor-pointer"
                 >
@@ -3037,7 +3051,7 @@ export default function App() {
                 style={{ backgroundImage: `url('./assets/scenes/boss_gate.jpg')` }}
               >
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-amber-950/20" />
-                <div className="n-stroke relative z-10 text-3xl font-black">👑 石英高原・聯盟大門</div>
+                <div className="n-stroke relative z-10 text-3xl font-black">👑 {getActiveMap().leagueName}・聯盟大門</div>
               </div>
               <div className="p-5 flex flex-col items-center">
                 <div className="flex items-end justify-center gap-3 my-2">
@@ -3051,7 +3065,7 @@ export default function App() {
                       const next = cloneState(state);
                       next.players[next.turnIndex].money += 1000;
                       triggerCoins(1000, next.turnIndex);
-                      finishTurnWithBeat(next, { banner: '👑 領取石英高原津貼 +₽1,000！' });
+                      finishTurnWithBeat(next, { banner: `👑 領取${getActiveMap().leagueName}津貼 +₽1,000！` });
                     }}
                     className="n-btn flex-1 rounded-2xl bg-slate-600 py-3 text-base font-black text-white cursor-pointer"
                   >
@@ -3122,7 +3136,7 @@ export default function App() {
                 setState(next);
                 return;
               } else {
-                flashBanner('💥 終極魔王太強了！多湊羈絆或收服夢幻再來挑戰！');
+                flashBanner(`💥 終極魔王太強了！多湊羈絆或收服${getActiveMap().mythicalName}再來挑戰！`);
                 applyExpAndAdvance(next, atk, 180);
                 return;
               }

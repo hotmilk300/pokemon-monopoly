@@ -58,7 +58,12 @@ export type TrainerId =
   | 'cynthia'
   | 'brock'
   | 'sabrina'
-  | 'lance';
+  | 'lance'
+  | 'gold'
+  | 'silver'
+  | 'whitney'
+  | 'jasmine'
+  | 'clair';
 
 export interface TrainerDef {
   id: TrainerId;
@@ -74,7 +79,7 @@ export interface TrainerDef {
   activeCooldown: number;
   startMoneyDelta: number;
   startEnergyDelta: number;
-  draftRule: 'standard' | 'rocket' | 'cynthia';
+  draftRule: 'standard' | 'rocket' | 'cynthia' | 'whitney';
   portrait: string;
   aiStyle: 'aggressive' | 'collector' | 'defender' | 'schemer' | 'elite' | 'balanced';
 }
@@ -404,7 +409,10 @@ export interface FloatingToast {
   color?: string;
 }
 
+export type RegionMapId = 'kanto' | 'johto';
+
 export interface GameConfig {
+  mapId?: RegionMapId;
   maxRounds: number; // 0 = endless
   battleSpeed: 1 | 2;
   aiDifficulty?: AiDifficulty;

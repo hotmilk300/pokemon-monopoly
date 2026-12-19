@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BOARD_H, BOARD_W, KANTO_NODES, NODE_BY_ID, RichmanNode } from '../data/mapKanto';
 import { getPokemonArt, TYPE_META } from '../data/pokemon';
 import { IMAGE_CACHE } from '../engine/assetPreloader';
+import { getActiveMap } from '../data/maps';
 import { GameState } from '../types/game';
 
 interface RichmanBoardProps {
@@ -18,6 +19,7 @@ interface RichmanBoardProps {
 
 const STATIC_SPRITES: Record<string, string> = {
   backdrop: './assets/bg/kanto_island.jpg',
+  backdrop_johto: './assets/bg/johto_island.jpg',
   // Gym Big Plot 4-stage progression (Empty Plaza -> Lv.1 -> Lv.2 -> Lv.3 Championship Stadium!)
   gym_lv0: './assets/buildings/gym_lv0.png',
   gym_lv1: './assets/buildings/gym_lv1.png',
@@ -234,7 +236,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
       ctx.translate(-cam.x, -cam.y);
 
       // 1. Hand-Painted Kanto Scenic Island Backdrop!
-      const bg = imgs.backdrop;
+      const bg = getActiveMap().id === 'johto' ? imgs.backdrop_johto : imgs.backdrop;
       if (bg && bg.complete && bg.naturalWidth > 0) {
         ctx.drawImage(bg, 0, 0, BOARD_W, BOARD_H);
       }

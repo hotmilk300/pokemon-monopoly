@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { getActiveMap } from '../data/maps';
 import { getPokemonArt } from '../data/pokemon';
 import { TRAINER_BY_ID } from '../data/trainers';
 import { sfx } from '../engine/audio';
@@ -22,6 +23,11 @@ const WINNER_QUOTES: Record<TrainerId, { frameA: string; frameB: string }> = {
   brock: { frameA: '太棒了！大家表現無可挑剔！', frameB: '高舉獎盃！今晚吃豪華慶功宴！' },
   sabrina: { frameA: '預知中的未來，如期降臨了。', frameB: '這座獎盃，正閃耀著最美光芒。' },
   lance: { frameA: '龍之意志，貫穿整片關都大陸！', frameB: '向新任聯盟冠軍致敬！！' },
+  gold: { frameA: '火球鼠！我們登上白銀山啦！', frameB: '城都冠軍獎盃到手！！' },
+  silver: { frameA: '……弱者沒有資格站在這裡。', frameB: '這份勝利，是我自己奪來的。' },
+  whitney: { frameA: '耶！大奶罐最棒了！', frameB: '哞哞鮮奶慶功宴開動！！' },
+  jasmine: { frameA: '燈塔的光，照亮了我們的路。', frameB: '謝謝大家，這份榮耀屬於夥伴們。' },
+  clair: { frameA: '龍穴的意志，貫穿整片城都大陸！', frameB: '向新任聯盟冠軍致敬！！' },
 };
 
 // Crisp Hand-Drawn Manga Golden Poké-Ball Championship Trophy SVG
@@ -184,7 +190,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                 </div>
                 <div className="absolute inset-x-0 bottom-8 text-center">
                   <div className="n-stroke text-4xl sm:text-5xl font-black text-amber-300 tracking-wider">
-                    石英高原・聯盟決賽落幕！
+                    {getActiveMap().leagueName}・聯盟決賽落幕！
                   </div>
                 </div>
               </div>
