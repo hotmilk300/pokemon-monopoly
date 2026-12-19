@@ -32,8 +32,6 @@ export const EventModal: React.FC<EventModalProps> = ({
   });
 
   const artSrc = card.illustration || './assets/events/payday_coins.jpg';
-  const isNativeMorandi =
-    artSrc.includes('snorlax_nap.jpg') || artSrc.includes('center_heal.jpg');
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#2E2926]/55 p-4 backdrop-blur-[2px]">
@@ -43,7 +41,7 @@ export const EventModal: React.FC<EventModalProps> = ({
           <img
             src={artSrc}
             alt={card.title}
-            className={`h-full w-full object-cover ${isNativeMorandi ? '' : 'morandi-soft-filter'}`}
+            className="h-full w-full object-cover"
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2F2A27]/78 via-transparent to-transparent" />
 

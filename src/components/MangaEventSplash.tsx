@@ -14,11 +14,6 @@ export const MangaEventSplash: React.FC<MangaEventSplashProps> = ({ splash, onDi
     return () => window.clearTimeout(t);
   }, [splash.id, splash.autoCloseMs, onDismiss]);
 
-  const isNativeMorandi =
-    splash.image.includes('snorlax_nap.jpg') ||
-    splash.image.includes('center_heal.jpg') ||
-    splash.image.includes('/trainers/');
-
   return (
     <div
       onClick={onDismiss}
@@ -30,7 +25,7 @@ export const MangaEventSplash: React.FC<MangaEventSplashProps> = ({ splash, onDi
           <img
             src={splash.image}
             alt=""
-            className={`h-full w-full object-cover ${isNativeMorandi ? '' : 'morandi-soft-filter'} ${
+            className={`h-full w-full object-cover ${
               splash.isSkillCutIn ? 'scale-104 brightness-[1.02]' : ''
             }`}
           />

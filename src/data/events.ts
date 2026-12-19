@@ -22,9 +22,10 @@ export const EVENT_CARDS: EventCard[] = [
     title: '大木博士的研究獎金！',
     category: 'luck',
     emoji: '🎓',
-    bgTint: '#FEF3C7',
+    bgTint: '#F5EFE0',
     pokemonArtId: 1,
-    illustration: './assets/events/payday_coins.jpg',
+    illustration: './assets/destiny/oak_grant.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '🎓 研究補助',
@@ -107,9 +108,9 @@ export const EVENT_CARDS: EventCard[] = [
     title: '火箭隊突然跳出來搶劫！',
     category: 'rocket',
     emoji: '🚀',
-    bgTint: '#F3E8FF',
+    bgTint: '#F2ECF6',
     pokemonArtId: 52,
-    illustration: './assets/events/rocket_shock.jpg',
+    illustration: './assets/destiny/rocket_ambush.jpg',
     isCustomArt: true,
     variants: [
       {
@@ -148,9 +149,10 @@ export const EVENT_CARDS: EventCard[] = [
     title: '閃耀的夢幻幻影現身！',
     category: 'mew',
     emoji: '✨',
-    bgTint: '#FDF2F8',
+    bgTint: '#F6EBEF',
     pokemonArtId: 151,
-    illustration: './assets/scenes/mew_shrine.jpg',
+    illustration: './assets/destiny/mew_feather.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '✨ 神秘羽毛',
@@ -188,9 +190,10 @@ export const EVENT_CARDS: EventCard[] = [
     title: '神秘石碑的共鳴',
     category: 'mew',
     emoji: '🔮',
-    bgTint: '#EDE9FE',
+    bgTint: '#EFEAF5',
     pokemonArtId: 151,
-    illustration: './assets/scenes/mew_shrine.jpg',
+    illustration: './assets/destiny/mew_stone.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '🔮 古代暗號',
@@ -522,7 +525,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '📋',
     bgTint: '#F6ECE2',
     pokemonArtId: 58,
-    illustration: './assets/scenes/boss_gate.jpg',
+    illustration: './assets/destiny/league_tax.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '📋 例行證照安檢',
@@ -559,9 +563,10 @@ export const EVENT_CARDS: EventCard[] = [
     title: '狩獵地帶免費邀請券！',
     category: 'teleport',
     emoji: '🎟️',
-    bgTint: '#DCFCE7',
+    bgTint: '#E9F2EA',
     pokemonArtId: 115,
-    illustration: './assets/scenes/wild_forest.jpg',
+    illustration: './assets/destiny/safari_ticket.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '🎟️ 直飛樂園',
@@ -597,12 +602,13 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'eevee_parade',
-    title: '伊布歡樂嘉年華！',
+    title: '玉虹百貨屋頂的伊布嘉年華！',
     category: 'npc',
     emoji: '🎉',
-    bgTint: '#FEF3C7',
+    bgTint: '#F7EFE0',
     pokemonArtId: 133,
-    illustration: './assets/scenes/town_plaza.jpg',
+    illustration: './assets/destiny/eevee_parade.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '🎉 能量滿載',
@@ -635,12 +641,13 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'electabuzz_surge',
-    title: '發電廠免費充電站！',
+    title: '10 號道路無人發電廠充電站！',
     category: 'weather',
     emoji: '⚡',
-    bgTint: '#FEF9C3',
+    bgTint: '#F6F1DE',
     pokemonArtId: 125,
-    illustration: './assets/events/trainer_skill.jpg',
+    illustration: './assets/destiny/electabuzz_surge.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '⚡ 超頻充能',
@@ -680,9 +687,10 @@ export const EVENT_CARDS: EventCard[] = [
     title: '胖丁的催眠演唱會',
     category: 'npc',
     emoji: '🎤',
-    bgTint: '#FCE7F3',
+    bgTint: '#F6EBEF',
     pokemonArtId: 39,
-    illustration: './assets/scenes/league_review.jpg',
+    illustration: './assets/destiny/jigglypuff_song.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '🎤 舒眠安可',
@@ -723,7 +731,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🐟',
     bgTint: '#F6ECE2',
     pokemonArtId: 129,
-    illustration: './assets/scenes/shop_manga.jpg',
+    illustration: './assets/destiny/magikarp_salesman.jpg',
+    isCustomArt: true,
     variants: [
       {
         tag: '🐟 經典 ₽500 推銷',
