@@ -304,6 +304,16 @@ export type ActiveModal =
   | null
   | { type: 'fork'; nodeId: number; options: number[]; stepsLeft: number }
   | { type: 'property'; nodeId: number; justCaptured?: boolean }
+  | {
+      type: 'defenderPick';
+      nodeId: number;
+      attackerId: string;
+      defenderId: string;
+      mode: BattleMode;
+      attackerTeamUids: string[];
+      energyCost: number;
+      toll: number;
+    }
   | { type: 'townToll'; nodeId: number; ownerId: string; toll: number }
   | { type: 'clashIntro'; opponentId: string; nodeId: number }
   | { type: 'wild'; nodeId: number; speciesId: number | null; isTraining: boolean; isMew?: boolean }

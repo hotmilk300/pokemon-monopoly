@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BOARD_H, BOARD_W, KANTO_NODES, NODE_BY_ID, RichmanNode } from '../data/mapKanto';
 import { getPokemonArt, TYPE_META } from '../data/pokemon';
+import { IMAGE_CACHE } from '../engine/assetPreloader';
 import { GameState } from '../types/game';
 
 interface RichmanBoardProps {
@@ -76,7 +77,8 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const miniRef = useRef<HTMLCanvasElement | null>(null);
-  const imgsRef = useRef<Record<string, HTMLImageElement>>({});
+  // Share global pre-decoded IMAGE_CACHE so buildings & trainers draw immediately on Frame 1!
+  const imgsRef = useRef<Record<string, HTMLImageElement>>(IMAGE_CACHE);
   const stateRef = useRef(state);
   const movingRef = useRef(movingAnim);
   stateRef.current = state;

@@ -54,8 +54,8 @@ export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
   }
 
   if (trainerId === 'misty' && sp.type === 'water') {
-    atk *= 1.15;
-    def *= 1.15;
+    atk *= 1.2;
+    def *= 1.2;
   } else if (trainerId === 'sabrina' && (sp.type === 'psychic' || sp.type === 'poison')) {
     atk *= 1.15;
     def *= 1.15;
@@ -63,7 +63,9 @@ export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
     atk *= 1.15;
     def *= 1.15;
   } else if (trainerId === 'cynthia') {
-    atk *= 1.1;
+    atk *= 1.06;
+  } else if (trainerId === 'ash' && mon.hp < mon.maxHp * 0.6) {
+    atk *= 1.12;
   }
 
   if (sp.id === 151) {
@@ -111,7 +113,7 @@ export function grantTeamExp(
 ): { evolved: { fromId: number; toId: number; monName: string }[] } {
   const evolved: { fromId: number; toId: number; monName: string }[] = [];
   const hasExpShare = player.pokemon.some((m) => m.equippedItem === 'expShare');
-  const redBonus = player.trainerId === 'red' ? 1.15 : 1;
+  const redBonus = player.trainerId === 'red' ? 1.08 : 1;
   const totalExp = Math.round(baseExp * (hasExpShare ? 1.35 : 1) * redBonus);
 
   for (const mon of player.pokemon) {
@@ -294,11 +296,11 @@ export function createNewGame(config: GameConfig): {
     return avail[Math.floor(Math.random() * avail.length)];
   };
 
-  // Determine how many drafted mons per player (Balanced: Rocket +1 -> 5 total, Cynthia 2 elite -> 3 total, others 4 total)
+  // Determine how many drafted mons per player (+1 pick for 5v5 Auto-Chess & Garrison comfort: Standard 5, Cynthia 4 elites, Rocket 6)
   const maxPicks = Math.max(
     ...players.map((p) => {
       const rule = TRAINER_BY_ID[p.trainerId].draftRule;
-      return rule === 'rocket' ? 4 : rule === 'cynthia' ? 2 : 3;
+      return rule === 'rocket' ? 5 : rule === 'cynthia' ? 3 : 4;
     }),
   );
 
@@ -308,7 +310,7 @@ export function createNewGame(config: GameConfig): {
       const pl = players[idx];
       if (!pl) continue;
       const rule = TRAINER_BY_ID[pl.trainerId].draftRule;
-      const targetCount = rule === 'rocket' ? 4 : rule === 'cynthia' ? 2 : 3;
+      const targetCount = rule === 'rocket' ? 5 : rule === 'cynthia' ? 3 : 4;
       if (round >= targetCount) continue;
 
       const sp = rule === 'cynthia' ? pickRandomFrom(elitePool) : pickRandomFrom(commonPool);
@@ -344,7 +346,7 @@ export function createNewGame(config: GameConfig): {
   };
 }
 
-// Compute active Auto-Chess Bonds for a list of Pokémon (both Type Bonds & Theme Bonds!)
+// Compute active Auto-Chess Bonds for a list of Pokémon (excludes hologram clones from stacking free Type Bonds!)
 export function evaluateBonds(team: OwnedPokemon[]): {
   activeBonds: ActiveBond[];
   nearBonds: ActiveBond[];
@@ -352,9 +354,14 @@ export function evaluateBonds(team: OwnedPokemon[]): {
   totalDefBonus: number;
   totalEnergyBonus: number;
 } {
-  const familySet = new Set(team.map((m) => m.familyId));
+  const realUnits = team.filter((m) => !m.isClone);
+  const seenFamilies = new Set<number>();
+  const familySet = new Set<number>();
   const typeCounts: Record<string, number> = {};
-  for (const m of team) {
+  for (const m of realUnits) {
+    if (seenFamilies.has(m.familyId)) continue;
+    seenFamilies.add(m.familyId);
+    familySet.add(m.familyId);
     const sp = POKEMON_BY_ID[m.speciesId];
     if (sp) typeCounts[sp.type] = (typeCounts[sp.type] || 0) + 1;
   }
@@ -635,28 +642,36 @@ export function tickGymGarrisons(
   return { evolved };
 }
 
-// Build Gym Defense Squad (1 for duel, 3 for team/siege):
-// If Gym has fewer than 3 garrisoned Pokémon in 3v3 / Siege, auto-fill with 60%-stat Hologram Clones of the leader!
+// Build Gym Defense Squad (1 for duel, up to 5 for 5v5 Auto-Chess Team/Siege):
+// Real garrison fills up to 5 slots; if fewer than 3 defenders, auto-fill 60% Hologram Clones ONLY up to 3 total slots!
 export function buildGymDefenseSquad(
   state: GameState,
   nodeId: number,
   owner: PlayerState,
-  targetSize: 1 | 3,
+  targetSize: 1 | 5,
+  customUids?: string[],
 ): OwnedPokemon[] {
   const prop = state.properties[nodeId];
   const garrison = getGarrisonPokemon(owner, nodeId).sort(
     (a, b) => calcPokemonCP(b, owner.trainerId) - calcPokemonCP(a, owner.trainerId),
   );
+  const chosenReal = customUids && customUids.length > 0
+    ? customUids
+        .map((u) => owner.pokemon.find((m) => m.uid === u))
+        .filter((m): m is OwnedPokemon => Boolean(m))
+        .slice(0, targetSize)
+    : garrison.slice(0, targetSize);
+
   const gymHpMult =
-    targetSize === 3 && prop
+    targetSize === 5 && prop
       ? prop.level === 3
-        ? 1.5
+        ? 1.32
         : prop.level === 2
-          ? 1.3
-          : 1.15
+          ? 1.2
+          : 1.1
       : 1.0;
 
-  const squad: OwnedPokemon[] = garrison.slice(0, targetSize).map((m) => ({
+  const squad: OwnedPokemon[] = chosenReal.map((m) => ({
     ...m,
     maxHp: Math.round(m.maxHp * gymHpMult),
     hp: Math.max(20, Math.round(m.hp * gymHpMult)),
@@ -664,13 +679,13 @@ export function buildGymDefenseSquad(
 
   // Leader template for 60% hologram clones (first garrisoned, or owner's strongest accompanying leader)
   const leader =
+    chosenReal[0] ||
     garrison[0] ||
     [...owner.pokemon].sort(
       (a, b) => calcPokemonCP(b, owner.trainerId) - calcPokemonCP(a, owner.trainerId),
     )[0];
 
   if (targetSize === 1 && squad.length === 0 && leader) {
-    // 1v1 against empty Gym -> 60% hologram clone defends!
     const cHp = Math.max(30, Math.round(leader.maxHp * 0.6 * gymHpMult));
     squad.push({
       ...leader,
@@ -679,9 +694,10 @@ export function buildGymDefenseSquad(
       maxHp: cHp,
       hp: cHp,
     });
-  } else if (targetSize === 3 && leader) {
+  } else if (targetSize === 5 && leader) {
+    // Fill remaining slots up to 5 with 60% hologram clones (clones do NOT trigger Type Bonds!)
     let cloneIdx = 0;
-    while (squad.length < 3) {
+    while (squad.length < 5) {
       cloneIdx += 1;
       const cHp = Math.max(30, Math.round(leader.maxHp * 0.6 * gymHpMult));
       squad.push({

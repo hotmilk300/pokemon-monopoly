@@ -6,6 +6,7 @@ import { sfx } from '../engine/audio';
 import {
   buildGymDefenseSquad,
   calcPokemonCP,
+  calcStats,
   calcTeamCP,
   calculatePropertyToll,
   evaluateBonds,
@@ -97,15 +98,19 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
   // Selected Gym upgrade specialization
   const [selectedSpec, setSelectedSpec] = useState<GymSpec>(prop?.specialization || 'dojo');
 
-  // Selected battle team strictly from ACCOMPANYING (non-garrisoned) party!
+  // Selected battle team strictly from ACCOMPANYING (non-garrisoned) party — up to 5 for 5v5 Auto-Chess!
   const [selectedTeamUids, setSelectedTeamUids] = useState<string[]>(() =>
-    pickBestTeamUids(player, 3),
+    pickBestTeamUids(player, 5),
   );
+  // Tap any enemy defender to inspect its exact individual stats (HP/ATK/DEF/SPD/CP/Type)!
+  const [inspectedEnemyUid, setInspectedEnemyUid] = useState<string | null>(null);
 
   if (!node || !prop) return null;
 
-  const buyPrice = node.basePrice || 1200;
-  const upgradePrice = prop.level === 1 ? Math.round(buyPrice * 0.9) : Math.round(buyPrice * 1.45);
+  const rawBuyPrice = node.basePrice || 1200;
+  // Misty's passive: 15% discount when buying Gyms!
+  const buyPrice = isGym && player.trainerId === 'misty' ? Math.round(rawBuyPrice * 0.85) : rawBuyPrice;
+  const upgradePrice = prop.level === 1 ? Math.round(rawBuyPrice * 0.9) : Math.round(rawBuyPrice * 1.45);
   const toll = owner && owner.id !== player.id ? calculatePropertyToll(state, nodeId, player) : 0;
 
   const toggleBuyGarrison = (uid: string) => {
@@ -135,7 +140,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
     sfx.playClick();
     setSelectedTeamUids((prev) => {
       if (prev.includes(uid)) return prev.length > 1 ? prev.filter((x) => x !== uid) : prev;
-      if (prev.length >= 3) return [...prev.slice(1), uid];
+      if (prev.length >= 5) return [...prev.slice(1), uid];
       return [...prev, uid];
     });
   };
@@ -147,11 +152,13 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
 
   const enemyDefenders = useMemo(() => {
     if (!owner || owner.id === player.id) return [];
-    return buildGymDefenseSquad(state, nodeId, owner, 3);
+    return buildGymDefenseSquad(state, nodeId, owner, 5);
   }, [state, owner, player.id, nodeId]);
 
   const myCP = calcTeamCP(selectedMons, player.trainerId);
-  const enemyCP = owner ? calcTeamCP(enemyDefenders.slice(0, 3), owner.trainerId) : 0;
+  const enemyCP = owner ? calcTeamCP(enemyDefenders, owner.trainerId) : 0;
+  const inspectedEnemy =
+    enemyDefenders.find((m) => m.uid === inspectedEnemyUid) || enemyDefenders[0] || null;
   const cpRatio = Math.min(92, Math.max(8, Math.round((myCP / Math.max(1, myCP + enemyCP)) * 100)));
 
   const teamEnergyCost = 60;
@@ -504,42 +511,91 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
           {/* ===== 3. ENEMY GYM: Quantified CP Comparison + Party Picker + 4 Action Plaques ===== */}
           {owner && owner.id !== player.id && (
             <>
-              {/* Quantified CP Comparison Bar (My Party vs Enemy Garrison!) */}
-              <div className="rounded-2xl border-3 border-slate-900 bg-slate-900/90 p-3.5 text-white">
+              {/* Quantified CP Comparison Bar + Clickable Individual Enemy Defender Inspector! */}
+              <div className="rounded-2xl border-3 border-slate-900 bg-slate-900/92 p-3.5 text-white space-y-2.5">
                 <div className="flex items-center justify-between text-base font-black">
-                  <span className="text-emerald-300">我方 CP {myCP}</span>
+                  <span className="text-emerald-300">我方 ({selectedMons.length}隻) CP {myCP}</span>
                   <span className="text-amber-300">⚔️ 戰力對比</span>
-                  <span className="text-rose-300">守軍 CP {enemyCP}</span>
+                  <span className="text-rose-300">守軍 ({enemyDefenders.length}隻) CP {enemyCP}</span>
                 </div>
-                <div className="mt-2 flex h-4 w-full overflow-hidden rounded-full border-2 border-white bg-rose-600">
+                <div className="flex h-3.5 w-full overflow-hidden rounded-full border-2 border-white bg-rose-600">
                   <div
                     className="h-full bg-gradient-to-r from-emerald-400 to-lime-400 transition-all duration-300"
                     style={{ width: `${cpRatio}%` }}
                   />
                 </div>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    {selectedMons.map((m) => (
-                      <img key={m.uid} src={getPokemonArt(m.speciesId)} alt="" className="h-11 w-11 object-contain" />
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {enemyDefenders.slice(0, 3).map((m) => (
-                      <div key={m.uid} className="relative">
+
+                {/* Clickable Enemy Defender Roster (Tap any defender to inspect single Pokémon stats!) */}
+                <div className="flex items-center gap-2 overflow-x-auto pt-1">
+                  {enemyDefenders.map((m, i) => {
+                    const sp = POKEMON_BY_ID[m.speciesId];
+                    const tMeta = TYPE_META[sp.type];
+                    const isPicked = inspectedEnemy?.uid === m.uid;
+                    return (
+                      <button
+                        key={m.uid}
+                        onClick={() => {
+                          sfx.playClick();
+                          setInspectedEnemyUid(m.uid);
+                        }}
+                        className={`relative shrink-0 flex items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left cursor-pointer transition ${
+                          isPicked
+                            ? 'border-amber-400 bg-slate-800 ring-2 ring-amber-300'
+                            : 'border-slate-700 bg-slate-800/60 opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        {i === 0 && (
+                          <span className="absolute -top-2 left-1.5 rounded bg-amber-500 px-1.5 text-[9px] font-black text-slate-950">
+                            1v1主將
+                          </span>
+                        )}
                         <img
                           src={getPokemonArt(m.speciesId)}
                           alt=""
                           className={`h-11 w-11 object-contain -scale-x-100 ${m.isClone ? 'hologram-clone' : ''}`}
                         />
-                        {m.isClone && (
-                          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-cyan-600 px-1 text-[8px] font-black text-white whitespace-nowrap">
-                            分身
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                        <div className="leading-tight">
+                          <div className="text-xs font-black text-white flex items-center gap-1">
+                            <span>{sp.name}</span>
+                            {m.isClone && <span className="rounded bg-cyan-600 px-1 text-[9px]">分身</span>}
+                          </div>
+                          <div className="flex items-center gap-1 mt-0.5 text-[10px] font-black">
+                            <span className="rounded px-1 text-white" style={{ background: tMeta.color }}>
+                              {tMeta.name}
+                            </span>
+                            <span className="text-amber-300">CP {calcPokemonCP(m, owner.trainerId)}</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
+
+                {/* Selected Single Enemy Pokémon Detailed Stat Strip (HP / 攻 / 防 / 速)! */}
+                {inspectedEnemy && (() => {
+                  const sp = POKEMON_BY_ID[inspectedEnemy.speciesId];
+                  const st = calcStats(inspectedEnemy, owner.trainerId);
+                  const tMeta = TYPE_META[sp.type];
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950/75 px-3 py-2 text-xs font-black">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-amber-300">
+                          {sp.name}{inspectedEnemy.isClone ? ' (分身60%)' : ''}
+                        </span>
+                        <span className="rounded-full px-2 py-0.5 text-[10px] text-white" style={{ background: tMeta.color }}>
+                          {tMeta.name}
+                        </span>
+                        <span className="text-slate-300">Lv.{inspectedEnemy.level}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-emerald-400">HP {inspectedEnemy.hp}/{inspectedEnemy.maxHp}</span>
+                        <span className="text-rose-400">攻 {st.atk}</span>
+                        <span className="text-sky-400">防 {st.def}</span>
+                        <span className="text-amber-300">速 {st.spd}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Accompanying Party Squad Selector (Excludes Garrisoned Pokémon!) */}
@@ -632,7 +688,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     <BondIcon className="w-8 h-8" />
-                    <span className="n-stroke-sm text-xl font-black">團戰 3v3</span>
+                    <span className="n-stroke-sm text-xl font-black">團戰 5v5</span>
                   </div>
                   <span className="flex items-center gap-1 rounded-xl bg-black/25 px-3 py-1 text-base font-black text-yellow-200">
                     <EnergyIcon className="w-5 h-5" />

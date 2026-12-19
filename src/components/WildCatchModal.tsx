@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getPokemonArt, getTierColor, POKEMON_BY_ID, TYPE_META } from '../data/pokemon';
 import { sfx } from '../engine/audio';
+import { LANCE_FLYING_IDS } from '../engine/gameLogic';
 import { PlayerState } from '../types/game';
 import { CatchMinigame } from './CatchMinigame';
 
@@ -99,16 +100,19 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
   const baseChance = isMew
     ? 0.55
     : sp.rarity === 0
-      ? 0.52
+      ? 0.6
       : sp.rarity === 1
-        ? 0.36
+        ? 0.44
         : sp.rarity === 2
-          ? 0.24
-          : 0.16;
+          ? 0.32
+          : 0.24;
 
   const trainerBonus =
     (player.trainerId === 'cynthia' ? 0.12 : 0) +
-    (player.trainerId === 'lance' && sp.type === 'dragon' ? 0.22 : 0);
+    (player.trainerId === 'lance' &&
+    (sp.rarity >= 2 || sp.type === 'dragon' || LANCE_FLYING_IDS.has(sp.id))
+      ? 0.18
+      : 0);
   const berryBonus = activeBerry === 'goldenRazz' ? 0.35 : activeBerry === 'razzBerry' ? 0.18 : 0;
 
   const calcChance = (ball: 'pokeBall' | 'greatBall' | 'ultraBall' | 'masterBall') => {

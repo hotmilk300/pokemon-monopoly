@@ -27,6 +27,7 @@ import { EVENT_CARDS } from './data/events';
 import { KANTO_NODES, NODE_BY_ID } from './data/mapKanto';
 import { getPokemonArt, isSuperEffective, POKEMON_BY_ID, TYPE_META } from './data/pokemon';
 import { TRAINER_BY_ID } from './data/trainers';
+import { preloadCoreAssets, preloadGamePokemon } from './engine/assetPreloader';
 import { sfx } from './engine/audio';
 import {
   applyRareCandy,
@@ -39,6 +40,7 @@ import {
   createFinalBossSquad,
   createNewGame,
   createOwnedPokemon,
+  getGarrisonPokemon,
   getPartyPokemon,
   getPrevNodeId,
   getUnownedBaseCount,
@@ -136,6 +138,9 @@ export default function App() {
   const [inspectNodeId, setInspectNodeId] = useState<number | null>(null);
   const [showItemBag, setShowItemBag] = useState(false);
   const [clashPickUid, setClashPickUid] = useState<string>('');
+  const [defPickUids, setDefPickUids] = useState<string[]>([]);
+  const [loadPct, setLoadPct] = useState<number>(0);
+  const [assetsReady, setAssetsReady] = useState<boolean>(false);
   const [eventSplash, setEventSplash] = useState<MangaEventSplashData | null>(null);
   const [coinBursts, setCoinBursts] = useState<CoinBurstEvent[]>([]);
   const [confettiKey, setConfettiKey] = useState(0);
@@ -174,6 +179,16 @@ export default function App() {
     },
     [],
   );
+
+  // Preload & GPU-decode all core map, building, trainer, and manga event images on startup!
+  useEffect(() => {
+    preloadCoreAssets((pct) => setLoadPct(pct)).then(() => setAssetsReady(true));
+  }, []);
+
+  // Preload all active players' Pokémon sprites whenever roster changes
+  useEffect(() => {
+    if (state) preloadGamePokemon(state);
+  }, [state?.players.length, state?.phase]);
 
   // Unlock WebAudio on first user gesture & run Map BGM during gameplay!
   useEffect(() => {
@@ -502,8 +517,29 @@ export default function App() {
               (TRAINER_BY_ID[player.trainerId].aiStyle === 'aggressive' || player.energy >= 110) &&
               Math.random() < 0.45;
             if (wantFight && player.energy >= 60) {
-              player.energy -= 60;
-              const win = Math.random() < 0.52;
+              const mode: BattleMode = player.energy >= 100 && Math.random() < 0.4 ? 'siege' : 'team';
+              const eCost = mode === 'siege' ? 100 : 60;
+              player.energy -= eCost;
+              // If the defending Gym owner is HUMAN, let them choose their defending Pokémon & fight live!
+              if (owner.isHuman) {
+                const atkUids = pickBestTeamUids(player, 5);
+                const defInit = getGarrisonPokemon(owner, nodeId).map((m) => m.uid).slice(0, 5);
+                setDefPickUids(defInit);
+                sfx.playAlarm();
+                next.modal = {
+                  type: 'defenderPick',
+                  nodeId,
+                  attackerId: player.id,
+                  defenderId: owner.id,
+                  mode,
+                  attackerTeamUids: atkUids,
+                  energyCost: eCost,
+                  toll,
+                };
+                setState(next);
+                return;
+              }
+              const win = Math.random() < 0.48;
               if (win) {
                 grantTeamExp(player, 110);
                 player.battleWins += 1;
@@ -601,7 +637,7 @@ export default function App() {
           });
           if (eff.moneyDelta) player.money += eff.moneyDelta;
           if (eff.energyDelta) player.energy = Math.min(player.maxEnergy, player.energy + eff.energyDelta);
-          if (player.trainerId === 'sabrina') player.energy = Math.min(player.maxEnergy, player.energy + 40);
+          if (player.trainerId === 'sabrina') player.energy = Math.min(player.maxEnergy, player.energy + 25);
           if (eff.expAll) grantTeamExp(player, eff.expAll);
           if (eff.healAll) player.pokemon.forEach((m) => (m.hp = m.maxHp));
           if (eff.mewClue && !player.hasMew) player.mewClues = Math.min(3, player.mewClues + 1);
@@ -897,21 +933,21 @@ export default function App() {
         subBadge = 'HP+35%・暴擊+30%・+60⚡';
         break;
       case 'red': {
-        const { evolved } = grantTeamExp(pl, 120);
+        const { evolved } = grantTeamExp(pl, 80);
         pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), dmgBonus: 0.15 };
-        subBadge = 'EXP+120・下戰傷害+15%';
+        subBadge = 'EXP+80・下戰傷害+15%';
         if (evolved.length > 0) {
           next.modal = { type: 'evolution', playerId: pl.id, ...evolved[0] };
         }
         break;
       }
       case 'misty':
-        pl.money += 900;
-        triggerCoins(900, next.turnIndex);
+        pl.money += 1100;
+        triggerCoins(1100, next.turnIndex);
         Object.values(next.properties).forEach((pr) => {
           if (pr.ownerId === pl.id) pr.shieldEnergy = Math.min(pr.maxShieldEnergy, pr.shieldEnergy + 100);
         });
-        subBadge = '+₽900・全館護盾+100';
+        subBadge = '+₽1,100・全館護盾+100';
         break;
       case 'rocket': {
         const targets = next.players.filter((o) => !o.bankrupt && o.id !== pl.id);
@@ -951,17 +987,17 @@ export default function App() {
       case 'sabrina':
         if (Math.random() < 0.5) {
           pl.inventory.remoteDice += 1;
-          subBadge = '遙控骰×1・+50⚡';
+          subBadge = '遙控骰×1・+30⚡';
         } else {
           pl.inventory.greatDice += 1;
-          subBadge = '銀色骰×1・+50⚡';
+          subBadge = '銀色骰×1・+30⚡';
         }
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 50);
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 30);
         break;
       case 'lance':
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 90);
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 110);
         pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), shieldPierce: 0.5 };
-        subBadge = '破盾 50%・+90⚡';
+        subBadge = '破盾 50%・+110⚡';
         break;
     }
 
@@ -976,6 +1012,29 @@ export default function App() {
     });
     setState(next);
   };
+
+  // Fast GPU-Decoded Asset Preloader Screen (eliminates mid-game map/event pop-in!)
+  if (!assetsReady) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-sky-400 via-emerald-400 to-lime-500 p-6 text-center">
+        <div className="n-plaque flex w-full max-w-md flex-col items-center rounded-3xl p-8">
+          <PokeBallIcon className="h-20 w-20 animate-bounce" />
+          <div className="n-stroke mt-4 text-3xl font-black text-amber-400">
+            阿冬的寶可夢大富翁
+          </div>
+          <div className="mt-5 h-6 w-full overflow-hidden rounded-full border-4 border-slate-950 bg-slate-200">
+            <div
+              className="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-all duration-150"
+              style={{ width: `${loadPct}%` }}
+            />
+          </div>
+          <div className="mt-2 text-lg font-black text-slate-900">
+            預載關都地圖與漫畫圖庫… {loadPct}%
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Setup & Draft Phases
   if (!state || state.phase === 'setup') {
@@ -1325,7 +1384,8 @@ export default function App() {
             const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
             const node = NODE_BY_ID[nodeId];
             const prop = next.properties[nodeId];
-            const price = node.basePrice || 1200;
+            const rawPrice = node.basePrice || 1200;
+            const price = node.type === 'gym' && pl.trainerId === 'misty' ? Math.round(rawPrice * 0.85) : rawPrice;
             if (pl.money < price) return;
             pl.money -= price;
             prop.ownerId = pl.id;
@@ -1428,7 +1488,24 @@ export default function App() {
             const toll = calculatePropertyToll(next, nodeId, pl);
             pl.energy = Math.max(0, pl.energy - energyCost);
 
-            const defCount = mode === 'duel' ? 1 : 3;
+            const defCount = mode === 'duel' ? 1 : 5;
+            // If defending Gym owner is HUMAN, let them pick their own defending Pokémon before battle!
+            if (owner.isHuman) {
+              const defInit = getGarrisonPokemon(owner, nodeId).map((m) => m.uid).slice(0, defCount);
+              setDefPickUids(defInit);
+              next.modal = {
+                type: 'defenderPick',
+                nodeId,
+                attackerId: pl.id,
+                defenderId: owner.id,
+                mode,
+                attackerTeamUids: teamUids,
+                energyCost,
+                toll,
+              };
+              setState(next);
+              return;
+            }
             const defMons = buildGymDefenseSquad(next, nodeId, owner, defCount);
 
             next.modal = {
@@ -1452,6 +1529,166 @@ export default function App() {
           onClose={() => advanceTurn(state)}
         />
       )}
+
+      {/* 1A. Human Defender Selection Modal (When a Human Player's Gym is Challenged!) */}
+      {state.modal?.type === 'defenderPick' && (() => {
+        const { nodeId, attackerId, defenderId, mode, attackerTeamUids, energyCost, toll } = state.modal;
+        const node = NODE_BY_ID[nodeId];
+        const prop = state.properties[nodeId];
+        const atk = state.players.find((p) => p.id === attackerId)!;
+        const def = state.players.find((p) => p.id === defenderId)!;
+        const maxPick = mode === 'duel' ? 1 : 5;
+        const garrison = getGarrisonPokemon(def, nodeId);
+        const pool = garrison.length > 0 ? garrison : getPartyPokemon(def);
+        const atkMons = attackerTeamUids
+          .map((u) => atk.pokemon.find((m) => m.uid === u))
+          .filter((m): m is NonNullable<typeof m> => Boolean(m));
+        const leadAtkSp = atkMons[0] ? POKEMON_BY_ID[atkMons[0].speciesId] : null;
+
+        const toggleDef = (uid: string) => {
+          sfx.playClick();
+          setDefPickUids((prev) => {
+            if (prev.includes(uid)) return prev.length > 1 ? prev.filter((x) => x !== uid) : prev;
+            if (prev.length >= maxPick) return [...prev.slice(1), uid];
+            return [...prev, uid];
+          });
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+            <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
+              <div
+                className="flex items-center justify-between px-6 py-4 text-white border-b-4 border-slate-950"
+                style={{ background: `linear-gradient(125deg, ${def.color}, #1e293b)` }}
+              >
+                <div>
+                  <div className="n-stroke text-3xl font-black">🛡️ 道館防衛・{def.name} 選將！</div>
+                  <div className="mt-1 text-sm font-black text-amber-200">
+                    {atk.name} 正在{mode === 'siege' ? '攻館奪地' : mode === 'team' ? '發起 5v5 團戰' : '發起 1v1 單挑'}【{node.name}】
+                  </div>
+                </div>
+                <img
+                  src={TRAINER_BY_ID[def.trainerId].portrait}
+                  alt=""
+                  className="h-16 w-16 rounded-2xl border-3 border-white object-cover"
+                />
+              </div>
+
+              <div className="p-5 space-y-4">
+                {/* Attacker's Incoming Squad Preview */}
+                <div className="rounded-2xl border-3 border-rose-500 bg-rose-50 p-3">
+                  <div className="text-sm font-black text-rose-900 mb-2">
+                    ⚔️ 來犯敵軍 ({atkMons.length} 隻)
+                  </div>
+                  <div className="flex gap-2 overflow-x-auto">
+                    {atkMons.map((m) => {
+                      const sp = POKEMON_BY_ID[m.speciesId];
+                      const tm = TYPE_META[sp.type];
+                      return (
+                        <div key={m.uid} className="shrink-0 flex items-center gap-2 rounded-xl border-2 border-rose-300 bg-white px-2.5 py-1.5">
+                          <img src={getPokemonArt(m.speciesId)} alt="" className="h-11 w-11 object-contain" />
+                          <div className="leading-tight">
+                            <div className="text-xs font-black text-slate-900">{sp.name}</div>
+                            <span className="rounded px-1.5 text-[10px] font-black text-white" style={{ background: tm.color }}>
+                              {tm.name}
+                            </span>
+                            <span className="ml-1 text-[10px] font-black text-rose-700">
+                              CP {calcPokemonCP(m, atk.trainerId)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Human Defender's Selectable Garrison Pool */}
+                <div className="rounded-2xl border-3 border-emerald-600 bg-emerald-50 p-3.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-base font-black text-emerald-950">
+                      🛡️ 選擇應戰寶可夢 ({defPickUids.length}/{maxPick})
+                    </span>
+                    <span className="text-xs font-black text-emerald-700">
+                      {mode !== 'duel' && defPickUids.length < 5 ? '不足 5 隻將自動補 60% 分身' : '已滿編'}
+                    </span>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto py-1">
+                    {pool.map((m) => {
+                      const sp = POKEMON_BY_ID[m.speciesId];
+                      const tm = TYPE_META[sp.type];
+                      const idx = defPickUids.indexOf(m.uid);
+                      const adv = leadAtkSp ? isSuperEffective(sp.type, leadAtkSp.type) : false;
+                      const weak = leadAtkSp ? isSuperEffective(leadAtkSp.type, sp.type) : false;
+                      return (
+                        <button
+                          key={m.uid}
+                          onClick={() => toggleDef(m.uid)}
+                          className={`relative shrink-0 flex flex-col items-center rounded-2xl border-3 px-3 py-2 cursor-pointer transition ${
+                            idx >= 0
+                              ? 'border-emerald-600 bg-white scale-105 shadow-md'
+                              : 'border-slate-300 bg-white/70 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          {idx >= 0 && (
+                            <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-xs font-black text-white">
+                              {idx + 1}
+                            </span>
+                          )}
+                          <span
+                            className={`mb-0.5 rounded-full px-2 py-0.5 text-[10px] font-black text-white ${
+                              adv ? 'bg-emerald-600' : weak ? 'bg-rose-600' : 'bg-slate-500'
+                            }`}
+                          >
+                            {adv ? '🔥 剋制!' : weak ? '⚠️ 被剋' : '⚔️ 均勢'}
+                          </span>
+                          <img src={getPokemonArt(m.speciesId)} alt="" className="h-14 w-14 object-contain" />
+                          <span className="text-xs font-black text-slate-900">{sp.name}</span>
+                          <span className="text-[10px] font-black" style={{ color: tm.color }}>
+                            {tm.name}・CP {calcPokemonCP(m, def.trainerId)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    const next = cloneState(state);
+                    const defMons = buildGymDefenseSquad(
+                      next,
+                      nodeId,
+                      def,
+                      maxPick,
+                      defPickUids.length > 0 ? defPickUids : undefined,
+                    );
+                    next.modal = {
+                      type: 'battle',
+                      context: {
+                        mode,
+                        attackerId,
+                        defenderId,
+                        nodeId,
+                        tollAtStake: toll,
+                        energyCost,
+                        gymShieldBefore: mode === 'siege' ? prop.shieldEnergy : 0,
+                        gymLevel: prop.level,
+                        gymSpec: prop.specialization,
+                        attackerTeamUids,
+                        defenderPokemon: defMons,
+                      },
+                    };
+                    setState(next);
+                  }}
+                  className="n-btn w-full rounded-2xl bg-gradient-to-b from-emerald-500 to-teal-700 py-4 text-2xl font-black text-white cursor-pointer"
+                >
+                  <span className="n-stroke-sm">🛡️ 派兵迎戰！</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 1B. Enemy City Direct Toll Modal (No Battle Choice — Pay Directly!) */}
       {state.modal?.type === 'townToll' && (() => {
@@ -1804,7 +2041,7 @@ export default function App() {
             if (!card) return;
 
             if (pl.trainerId === 'sabrina') {
-              pl.energy = Math.min(pl.maxEnergy, pl.energy + 40);
+              pl.energy = Math.min(pl.maxEnergy, pl.energy + 25);
             }
 
             if (choiceOutcome === 'safe') {

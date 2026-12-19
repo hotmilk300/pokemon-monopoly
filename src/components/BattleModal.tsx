@@ -57,16 +57,20 @@ const MOVE_NAMES: Record<string, string[]> = {
   normal: ['破壞光線！', '泰山壓頂！', '高速星星！'],
 };
 
-// Auto-Chess 3v3 Formation Coordinates (% within arena)
+// Auto-Chess 5v5 Tactical Formation Coordinates (% within arena: 2 Frontline + 3 Backline!)
 const ATK_SLOTS = [
-  { x: 32, y: 46 }, // Front Top
-  { x: 35, y: 74 }, // Front Bottom
-  { x: 16, y: 60 }, // Back Ranged
+  { x: 36, y: 44 }, // Front Top
+  { x: 38, y: 74 }, // Front Bottom
+  { x: 20, y: 38 }, // Back Top
+  { x: 16, y: 59 }, // Back Mid
+  { x: 22, y: 80 }, // Back Bottom
 ];
 const DEF_SLOTS = [
-  { x: 66, y: 46 }, // Front Top
-  { x: 64, y: 74 }, // Front Bottom
-  { x: 82, y: 60 }, // Back Support / Clone
+  { x: 63, y: 44 }, // Front Top
+  { x: 61, y: 74 }, // Front Bottom
+  { x: 79, y: 38 }, // Back Top
+  { x: 84, y: 59 }, // Back Mid
+  { x: 77, y: 80 }, // Back Bottom
 ];
 
 export const BattleModal: React.FC<BattleModalProps> = ({
@@ -101,14 +105,16 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     const tId = side === 'atk' ? attacker.trainerId : defender?.trainerId;
     const stats = calcStats(mon, tId);
     const cdMax = Math.max(4, Math.round(12 - stats.spd / 20));
+    // Ash passive: starts battle with 50 energy charge (fires Ult 1 cycle faster!)
+    const startCharge = tId === 'ash' ? 50 : side === 'atk' ? 25 : 20;
     return {
       mon,
       side,
       slot,
       hp: Math.max(18, mon.hp),
       maxHp: mon.maxHp,
-      charge: side === 'atk' ? 25 : 20,
-      cd: Math.max(1, slot * 2 + (side === 'atk' ? 1 : 2)),
+      charge: startCharge,
+      cd: Math.max(1, (slot % 3) * 2 + (side === 'atk' ? 1 : 2)),
       cdMax,
       sashUsed: false,
       lunging: false,
@@ -151,13 +157,17 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   const gymDefMult =
     context.mode === 'siege' || context.mode === 'team'
       ? context.gymLevel === 3
-        ? 1.5
+        ? 1.32
         : context.gymLevel === 2
-          ? 1.3
-          : 1.15
+          ? 1.2
+          : 1.1
       : 1.0;
   const dojoAtkMult = context.gymSpec === 'dojo' ? 1.18 : 1.0;
-  const atkBuffDmg = 1 + (attacker.nextBattleBuff?.dmgBonus || 0);
+  const lanceSiegeBonus =
+    attacker.trainerId === 'lance' && (context.mode === 'siege' || context.mode === 'team')
+      ? 0.15
+      : 0;
+  const atkBuffDmg = 1 + (attacker.nextBattleBuff?.dmgBonus || 0) + lanceSiegeBonus;
   const atkBuffCrit = attacker.nextBattleBuff?.critBonus || 0;
 
   const finishBattle = (winner: 'attacker' | 'defender') => {
@@ -284,10 +294,10 @@ export const BattleModal: React.FC<BattleModalProps> = ({
               isUlt,
               { atkDmgMult: atkBuffDmg, critBonus: atkBuffCrit, defMult: gymDefMult },
             );
-            // Active Gym Energy Shield absorbs 40% of damage!
+            // Active Gym Energy Shield absorbs 35% of damage!
             const finalDmg =
               context.mode === 'siege' && st.shield > 0
-                ? Math.max(5, Math.round(rawHit.dmg * 0.6))
+                ? Math.max(5, Math.round(rawHit.dmg * 0.65))
                 : rawHit.dmg;
             let nextHp = target.hp - finalDmg;
             // Focus Sash saves from lethal hit once!
@@ -300,8 +310,8 @@ export const BattleModal: React.FC<BattleModalProps> = ({
             target.lastDmg = { val: finalDmg, se: rawHit.superEffective, id: fxSeqRef.current++ };
             sfx.playHit(rawHit.superEffective);
 
-            const from = isAutoChess ? ATK_SLOTS[actor.slot % 3] : { x: 28, y: 65 };
-            const to = isAutoChess ? DEF_SLOTS[target.slot % 3] : { x: 72, y: 65 };
+            const from = isAutoChess ? ATK_SLOTS[actor.slot % 5] : { x: 28, y: 65 };
+            const to = isAutoChess ? DEF_SLOTS[target.slot % 5] : { x: 72, y: 65 };
             newProjs.push({
               id: fxSeqRef.current++,
               fromX: from.x,
@@ -333,8 +343,8 @@ export const BattleModal: React.FC<BattleModalProps> = ({
           target.lastDmg = { val: rawHit.dmg, se: rawHit.superEffective, id: fxSeqRef.current++ };
           sfx.playHit(rawHit.superEffective);
 
-          const from = isAutoChess ? DEF_SLOTS[actor.slot % 3] : { x: 72, y: 65 };
-          const to = isAutoChess ? ATK_SLOTS[target.slot % 3] : { x: 28, y: 65 };
+          const from = isAutoChess ? DEF_SLOTS[actor.slot % 5] : { x: 72, y: 65 };
+          const to = isAutoChess ? ATK_SLOTS[target.slot % 5] : { x: 28, y: 65 };
           newProjs.push({
             id: fxSeqRef.current++,
             fromX: from.x,
@@ -419,7 +429,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
           safety % 3 === 0,
           { atkDmgMult: atkBuffDmg, critBonus: atkBuffCrit, defMult: gymDefMult },
         );
-        const finalDmg = context.mode === 'siege' && st.shield > 0 ? Math.round(hit.dmg * 0.6) : hit.dmg;
+        const finalDmg = context.mode === 'siege' && st.shield > 0 ? Math.round(hit.dmg * 0.65) : hit.dmg;
         d.hp = Math.max(0, d.hp - finalDmg);
       }
       const d2 = st.defUnits.find((u) => u.hp > 0);
@@ -446,9 +456,10 @@ export const BattleModal: React.FC<BattleModalProps> = ({
 
   const renderChessUnit = (u: UnitRuntime) => {
     const sp = POKEMON_BY_ID[u.mon.speciesId];
-    const pos = u.side === 'atk' ? ATK_SLOTS[u.slot % 3] : DEF_SLOTS[u.slot % 3];
+    const pos = u.side === 'atk' ? ATK_SLOTS[u.slot % 5] : DEF_SLOTS[u.slot % 5];
     const dead = u.hp <= 0;
     const isDef = u.side === 'def';
+    const bigTeam = atkUnits.length >= 4 || defUnits.length >= 4;
     return (
       <div
         key={u.mon.uid}
@@ -459,11 +470,11 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       >
         {/* Unit Floating HP & Charge Bars */}
         {!dead && (
-          <div className="mb-1 flex flex-col items-center">
+          <div className="mb-0.5 flex flex-col items-center">
             {u.lastDmg && (
               <div
                 key={`dmg_${u.lastDmg.id}`}
-                className={`animate-pop-banner n-stroke text-2xl font-black leading-none ${
+                className={`animate-pop-banner n-stroke text-xl font-black leading-none ${
                   u.lastDmg.heal
                     ? 'text-emerald-300'
                     : u.lastDmg.se
@@ -474,8 +485,8 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                 {u.lastDmg.heal ? `+${u.lastDmg.val}` : `-${u.lastDmg.val}`}
               </div>
             )}
-            <div className="w-24 rounded-full border-2 border-slate-900 bg-slate-900/90 p-0.5 shadow">
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-700">
+            <div className="w-20 rounded-full border-2 border-slate-900 bg-slate-900/90 p-0.5 shadow">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-700">
                 <div
                   className={`h-full transition-all duration-150 ${
                     isDef ? 'bg-gradient-to-r from-rose-500 to-red-400' : 'bg-gradient-to-r from-lime-400 to-emerald-500'
@@ -506,7 +517,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
           <img
             src={getPokemonArt(u.mon.speciesId)}
             alt={sp.name}
-            className={`h-32 w-32 object-contain drop-shadow-[0_12px_12px_rgba(0,0,0,0.5)] ${
+            className={`${bigTeam ? 'h-24 w-24' : 'h-30 w-30'} object-contain drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)] ${
               isDef ? '-scale-x-100' : ''
             } ${u.mon.isClone ? 'hologram-clone' : ''}`}
           />
@@ -599,9 +610,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
             <div className="flex items-center gap-2">
               <span className="rounded-full border-3 border-slate-900 bg-amber-400 px-3.5 py-1 text-sm font-black text-slate-950 shadow">
                 {context.mode === 'siege'
-                  ? '🏰 自走棋攻館戰'
+                  ? '🏰 5v5 自走棋攻館'
                   : context.mode === 'team'
-                    ? '⚡ 3v3 自走棋團戰'
+                    ? '⚡ 5v5 自走棋團戰'
                     : context.mode === 'boss'
                       ? '👑 終極魔王戰'
                       : context.mode === 'clash'

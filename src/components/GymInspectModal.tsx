@@ -38,7 +38,7 @@ export const GymInspectModal: React.FC<GymInspectModalProps> = ({ state, nodeId,
           ? './assets/buildings/inn.png'
           : './assets/buildings/house.png';
 
-  const defBonusPct = prop.level === 3 ? 50 : prop.level === 2 ? 30 : 15;
+  const defBonusPct = prop.level === 3 ? 32 : prop.level === 2 ? 20 : 10;
 
   return (
     <div
@@ -167,11 +167,11 @@ export const GymInspectModal: React.FC<GymInspectModalProps> = ({ state, nodeId,
                     </div>
                   );
                 })}
-                {garrison.length < 3 && (
+                {garrison.length < 5 && (
                   <div className="shrink-0 flex flex-col items-center justify-center rounded-2xl border-3 border-dashed border-cyan-500 bg-cyan-50 px-3 py-2 w-28 text-center">
                     <span className="text-3xl">✨</span>
                     <span className="text-xs font-black text-cyan-800 mt-1">
-                      +{3 - garrison.length} 隻分身
+                      +{5 - garrison.length} 隻分身
                     </span>
                     <span className="text-[10px] font-black text-cyan-600">60% 主將補防</span>
                   </div>
