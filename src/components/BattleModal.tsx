@@ -579,12 +579,12 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       const bgKey = isAutoChess ? 'arena_autochess' : 'arena_grass';
       const bgImg = getCachedImage(
         bgKey,
-        isAutoChess ? './assets/bg/arena-autochess.jpg' : './assets/bg/arena-grass.webp',
+        isAutoChess ? './assets/bg/arena-autochess.jpg' : './assets/bg/arena-grass.jpg',
       );
       if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
         ctx.drawImage(bgImg, 0, 0, ARENA_W, ARENA_H);
       } else {
-        ctx.fillStyle = '#4ade80';
+        ctx.fillStyle = '#b9cca9';
         ctx.fillRect(0, 0, ARENA_W, ARENA_H);
       }
 

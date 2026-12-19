@@ -215,8 +215,8 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Ocean fill in case ultrawide screen exceeds 16:9
-      ctx.fillStyle = '#2597C8';
+      // Morandi pastel mist-blue ocean fill matching kanto_island.jpg
+      ctx.fillStyle = '#B8D1DC';
       ctx.fillRect(0, 0, vw, vh);
 
       ctx.translate(vw / 2, vh / 2);
@@ -248,13 +248,13 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
           }
         }
       };
-      strokeRoad(68, 'rgba(68, 46, 20, 0.42)');
-      strokeRoad(58, '#E8CA8F');
-      strokeRoad(46, '#F7E5B7');
+      strokeRoad(68, 'rgba(59, 53, 50, 0.34)');
+      strokeRoad(58, '#DDD0B6');
+      strokeRoad(46, '#F4ECE0');
 
       // Subtle stone walkway linking each road tile to its adjacent City/Gym Plot
       ctx.lineWidth = 22;
-      ctx.strokeStyle = 'rgba(240, 224, 185, 0.85)';
+      ctx.strokeStyle = 'rgba(235, 224, 203, 0.88)';
       for (const n of KANTO_NODES) {
         if (n.plotPos) {
           ctx.beginPath();

@@ -5,14 +5,11 @@ import { GameState } from '../types/game';
 export const IMAGE_CACHE: Record<string, HTMLImageElement> = {};
 
 const CORE_ASSETS: Record<string, string> = {
+  loading_cover: './assets/bg/loading_cover.jpg',
   backdrop: './assets/bg/kanto_island.jpg',
   arena_autochess: './assets/bg/arena-autochess.jpg',
-  arena_grass: './assets/bg/arena-grass.webp',
-  arena_cave: './assets/bg/arena-cave.webp',
-  scene_forest: './assets/scene/forest.webp',
-  scene_shop: './assets/scene/shop.webp',
-  scene_shopkeeper: './assets/scene/shopkeeper.webp',
-  // Manga Buildings
+  arena_grass: './assets/bg/arena-grass.jpg',
+  // Morandi Acrylic-Marker Kanto Buildings
   gym_lv0: './assets/buildings/gym_lv0.png',
   gym_lv1: './assets/buildings/gym_lv1.png',
   gym_lv2: './assets/buildings/gym_lv2.png',

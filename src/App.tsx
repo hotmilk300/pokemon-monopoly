@@ -1597,23 +1597,28 @@ export default function App() {
     };
   }, []);
 
-  // Fast GPU-Decoded Asset Preloader Screen (eliminates mid-game map/event pop-in!)
+  // Fast GPU-Decoded Asset Preloader Screen (Morandi Acrylic-Marker Kanto Welcome Cover!)
   if (!assetsReady) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-sky-400 via-emerald-400 to-lime-500 p-6 text-center">
-        <div className="n-plaque flex w-full max-w-md flex-col items-center rounded-3xl p-8">
-          <PokeBallIcon className="h-20 w-20 animate-bounce" />
-          <div className="n-stroke mt-4 text-3xl font-black text-amber-400">
+      <div
+        className="flex h-full w-full flex-col items-center justify-center bg-[#DCE6E9] bg-cover bg-center p-6 text-center"
+        style={{
+          backgroundImage: `linear-gradient(rgba(246, 241, 231, 0.22), rgba(246, 241, 231, 0.34)), url('./assets/bg/loading_cover.jpg')`,
+        }}
+      >
+        <div className="n-plaque flex w-full max-w-md flex-col items-center rounded-3xl p-7">
+          <PokeBallIcon className="h-18 w-18 animate-bounce" />
+          <div className="n-stroke mt-3.5 text-3xl font-black text-[#E8CF96]">
             阿冬的寶可夢大富翁
           </div>
-          <div className="mt-5 h-6 w-full overflow-hidden rounded-full border-4 border-slate-950 bg-slate-200">
+          <div className="mt-5 h-5 w-full overflow-hidden rounded-full border-[3px] border-[#3B3532] bg-[#ECE5D8]">
             <div
-              className="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-all duration-150"
+              className="h-full bg-gradient-to-r from-[#8EB395] via-[#DFC487] to-[#D68E84] transition-all duration-150"
               style={{ width: `${loadPct}%` }}
             />
           </div>
-          <div className="mt-2 text-lg font-black text-slate-900">
-            載入中… {loadPct}%
+          <div className="mt-2.5 text-base font-black text-[#3B3532]">
+            載入關都手繪世界… {loadPct}%
           </div>
         </div>
       </div>

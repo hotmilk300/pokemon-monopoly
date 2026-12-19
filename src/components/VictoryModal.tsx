@@ -50,7 +50,7 @@ const MangaTrophySvg: React.FC<{ className?: string; glowing?: boolean }> = ({
     {/* Left & Right Ornate Handles */}
     <path
       d="M32 30 C10 30, 10 66, 36 68"
-      stroke="#0F172A"
+      stroke="#3B3532"
       strokeWidth="9"
       strokeLinecap="round"
     />
@@ -62,7 +62,7 @@ const MangaTrophySvg: React.FC<{ className?: string; glowing?: boolean }> = ({
     />
     <path
       d="M88 30 C110 30, 110 66, 84 68"
-      stroke="#0F172A"
+      stroke="#3B3532"
       strokeWidth="9"
       strokeLinecap="round"
     />
@@ -80,7 +80,7 @@ const MangaTrophySvg: React.FC<{ className?: string; glowing?: boolean }> = ({
     <path
       d="M28 18 H92 V44 C92 68 78 82 60 82 C42 82 28 68 28 44 Z"
       fill="url(#goldBody)"
-      stroke="#0F172A"
+      stroke="#3B3532"
       strokeWidth="4.5"
       strokeLinejoin="round"
     />

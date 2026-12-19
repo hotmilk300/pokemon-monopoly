@@ -274,20 +274,20 @@ export const DraftCeremony: React.FC<DraftCeremonyProps> = ({ state, reveals, on
 
   return (
     <div
-      className="h-full w-full flex flex-col items-center justify-center bg-cover bg-center p-4"
+      className="h-full w-full flex flex-col items-center justify-center bg-[#E4ECE4] bg-cover bg-center p-4"
       style={{
-        backgroundImage: `linear-gradient(rgba(10, 30, 24, 0.55), rgba(10, 30, 24, 0.65)), url('./assets/bg/arena-grass.webp')`,
+        backgroundImage: `linear-gradient(rgba(246, 241, 231, 0.34), rgba(59, 53, 50, 0.24)), url('./assets/bg/arena-grass.jpg')`,
       }}
     >
       <div className="n-plaque w-full max-w-4xl rounded-3xl p-5 text-center">
         <div className="flex items-center justify-between">
-          <div className="n-stroke text-2xl font-black text-amber-400">夥伴抽選！</div>
+          <div className="n-stroke text-2xl font-black text-[#E8CF96]">夥伴抽選！</div>
           <button
             onClick={() => {
               sfx.playFanfare();
               onDone();
             }}
-            className="n-btn rounded-xl bg-slate-900 px-5 py-1.5 text-sm font-black text-white cursor-pointer"
+            className="n-btn rounded-xl bg-[#4F4843] px-5 py-1.5 text-sm font-black text-[#FAF6EE] cursor-pointer"
           >
             SKIP ▶▶
           </button>
