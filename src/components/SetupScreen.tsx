@@ -9,12 +9,14 @@ interface SetupScreenProps {
   hasSavedGame: boolean;
   onStartGame: (config: GameConfig) => void;
   onResumeSaved: () => void;
+  onOpenGuide?: () => void;
 }
 
 export const SetupScreen: React.FC<SetupScreenProps> = ({
   hasSavedGame,
   onStartGame,
   onResumeSaved,
+  onOpenGuide,
 }) => {
   const [selectedIds, setSelectedIds] = useState<TrainerId[]>(['ash', 'cynthia', 'sabrina', 'rocket']);
   const [humanFlags, setHumanFlags] = useState<boolean[]>([true, false, false, false]);
@@ -59,6 +61,17 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {onOpenGuide && (
+            <button
+              onClick={() => {
+                sfx.playClick();
+                onOpenGuide();
+              }}
+              className="n-btn rounded-xl bg-[#FAF6EE] px-3 py-1.5 text-xs sm:text-sm font-black text-[#3B3532] hover:bg-[#F3E9D4] cursor-pointer"
+            >
+              📖 玩法說明
+            </button>
+          )}
           {hasSavedGame && (
             <button
               onClick={onResumeSaved}

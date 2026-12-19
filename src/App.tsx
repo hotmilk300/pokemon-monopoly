@@ -12,6 +12,7 @@ import {
   GymIcon,
   PokeBallIcon,
 } from './components/GameIcons';
+import { GuideScreen } from './components/GuideScreen';
 import { GymInspectModal } from './components/GymInspectModal';
 import { ItemBagModal } from './components/ItemBagModal';
 import { MangaEventSplash } from './components/MangaEventSplash';
@@ -232,6 +233,7 @@ export default function App() {
   const [defPickUids, setDefPickUids] = useState<string[]>([]);
   const [loadPct, setLoadPct] = useState<number>(0);
   const [assetsReady, setAssetsReady] = useState<boolean>(false);
+  const [showGuide, setShowGuide] = useState<boolean>(true);
   const [eventSplash, setEventSplash] = useState<MangaEventSplashData | null>(null);
   const [coinBursts, setCoinBursts] = useState<CoinBurstEvent[]>([]);
   const [confettiKey, setConfettiKey] = useState(0);
@@ -1625,13 +1627,17 @@ export default function App() {
     );
   }
 
-  // Setup & Draft Phases
+  // Setup & Draft Phases (Illustrated Game Guide appears right before Character Select, skippable!)
   if (!state || state.phase === 'setup') {
+    if (showGuide) {
+      return <GuideScreen onComplete={() => setShowGuide(false)} />;
+    }
     return (
       <SetupScreen
         hasSavedGame={hasSaved}
         onStartGame={handleStartNewGame}
         onResumeSaved={handleResumeSaved}
+        onOpenGuide={() => setShowGuide(true)}
       />
     );
   }
