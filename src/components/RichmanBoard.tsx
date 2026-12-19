@@ -1087,7 +1087,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
       />
 
       {/* Circular Radar Minimap & Full-Island Overview Toggle (sits cleanly above enlarged manga bottom bar!) */}
-      <div className="pointer-events-auto fixed bottom-[126px] right-4 z-20">
+      <div className="minimap-wrap pointer-events-auto fixed bottom-[126px] right-4 z-20">
         <button
           onClick={() => {
             setOverview((o) => !o);
@@ -1096,7 +1096,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
           className="relative overflow-hidden rounded-full border-4 border-slate-950 bg-sky-400 shadow-[4px_4px_0_#0f172a] transition hover:scale-105 cursor-pointer"
           title={overview ? '回到角色' : '全島鳥瞰'}
         >
-          <canvas ref={miniRef} width={96} height={96} className="block" />
+          <canvas ref={miniRef} width={96} height={96} className="minimap-canvas block" />
           <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-black text-white whitespace-nowrap">
             {overview ? '跟隨' : '全島'}
           </span>

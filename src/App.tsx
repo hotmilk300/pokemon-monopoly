@@ -1706,9 +1706,9 @@ export default function App() {
       />
 
       {/* CLEAN TOP MANGA CORNER HUD (No Prose Banner!) */}
-      <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-start justify-between p-3.5">
+      <div className="top-hud pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-start justify-between p-3.5">
         {/* Top-Left: Comic Turn Plaque */}
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border-4 border-slate-950 bg-amber-50/95 px-4 py-1.5 shadow-[4px_4px_0_#0f172a]">
+        <div className="top-turn pointer-events-auto flex items-center gap-2.5 rounded-2xl border-4 border-slate-950 bg-amber-50/95 px-4 py-1.5 shadow-[4px_4px_0_#0f172a]">
           <PokeBallIcon className="w-7 h-7" />
           <span className="text-lg font-black text-slate-950">
             Turn {state.round}
@@ -1719,7 +1719,7 @@ export default function App() {
         </div>
 
         {/* Top-Right: Circular Comic Menu Icons */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="top-menu pointer-events-auto flex items-center gap-2">
           {[
             { id: 'team', icon: <PokeBallIcon className="w-7 h-7" />, title: '隊伍' },
             { id: 'bonds', icon: <BondIcon className="w-7 h-7" />, title: '羈絆' },
@@ -1733,7 +1733,7 @@ export default function App() {
                 setDrawerTab(btn.id as typeof drawerTab);
               }}
               title={btn.title}
-              className="flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 shadow-[3px_3px_0_#0f172a] transition hover:-translate-y-0.5 cursor-pointer"
+              className="top-menu-btn flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 shadow-[3px_3px_0_#0f172a] transition hover:-translate-y-0.5 cursor-pointer"
             >
               {btn.icon}
             </button>
@@ -1745,14 +1745,14 @@ export default function App() {
               sfx.setMuted(nextMuted);
               setState((s) => (s ? { ...s, muted: nextMuted } : s));
             }}
-            className="flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-xl shadow-[3px_3px_0_#0f172a] cursor-pointer"
+            className="top-menu-btn flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-xl shadow-[3px_3px_0_#0f172a] cursor-pointer"
             title="音效與音樂"
           >
             {state.muted ? '🔇' : '🔊'}
           </button>
           <button
             onClick={() => setState((s) => (s ? { ...s, phase: 'setup' } : s))}
-            className="flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-lg font-black text-slate-900 shadow-[3px_3px_0_#0f172a] cursor-pointer"
+            className="top-menu-btn flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-lg font-black text-slate-900 shadow-[3px_3px_0_#0f172a] cursor-pointer"
             title="選單"
           >
             ☰
@@ -1762,7 +1762,7 @@ export default function App() {
 
       {/* FORK CHOICE FLOATING PROMPT */}
       {state.modal?.type === 'fork' && (
-        <div className="n-plaque fixed bottom-[144px] left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
+        <div className="fork-prompt n-plaque fixed bottom-[144px] left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
           {state.modal.options.map((optId) => {
             const target = NODE_BY_ID[optId];
             return (
@@ -1786,9 +1786,9 @@ export default function App() {
       )}
 
       {/* FLOATING ACTION DOCK RIGHT ABOVE ENLARGED MANGA PROTAGONIST BAR: Skill + Bag + White/Silver/Gold 3-Dice + ROLL!! */}
-      <div className="pointer-events-none fixed bottom-[126px] right-32 z-20 flex flex-col items-end gap-2">
+      <div className="action-dock pointer-events-none fixed bottom-[126px] right-32 z-20 flex flex-col items-end gap-2">
         {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
-          <div className="pointer-events-auto flex items-center gap-2">
+          <div className="dock-row pointer-events-auto flex items-center gap-2">
             {/* Strategy Item Bag Button */}
             <button
               onClick={() => {
@@ -1859,7 +1859,7 @@ export default function App() {
                       sfx.playClick();
                       setState((s) => (s ? { ...s, selectedDice: d.k } : s));
                     }}
-                    className={`relative flex h-16 w-16 flex-col items-center justify-center rounded-2xl border-4 border-slate-950 bg-gradient-to-br ${d.bg} shadow-[4px_4px_0_#0f172a] transition cursor-pointer disabled:opacity-65 disabled:grayscale ${
+                    className={`dice-btn relative flex h-16 w-16 flex-col items-center justify-center rounded-2xl border-4 border-slate-950 bg-gradient-to-br ${d.bg} shadow-[4px_4px_0_#0f172a] transition cursor-pointer disabled:opacity-65 disabled:grayscale ${
                       selected ? `scale-110 ring-4 ${d.ring} -translate-y-1` : 'opacity-90 hover:opacity-100'
                     }`}
                   >
@@ -1886,7 +1886,7 @@ export default function App() {
           <button
             disabled={!activePlayer.isHuman || state.turnPhase !== 'ready' || Boolean(state.modal)}
             onClick={handleRollDice}
-            className="n-roll-hex flex h-16 items-center gap-2.5 rounded-2xl px-8 text-white disabled:opacity-45 cursor-pointer"
+            className="roll-btn n-roll-hex flex h-16 items-center gap-2.5 rounded-2xl px-8 text-white disabled:opacity-45 cursor-pointer"
           >
             <DiceIcon className="w-8 h-8 drop-shadow" />
             <span className="n-stroke text-3xl font-black tracking-wider">ROLL!!</span>
@@ -1895,7 +1895,7 @@ export default function App() {
       </div>
 
       {/* ENLARGED MANGA 4-SLOT PROTAGONIST HUD BAR WITH INTERACTIVE TOKEN BOUNCE FX! */}
-      <div className="manga-hud-bar pointer-events-auto fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-3 px-3.5 py-2.5">
+      <div className="hud-bar manga-hud-bar pointer-events-auto fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-3 px-3.5 py-2.5">
         {state.players.map((pl, idx) => {
           const isTurn = idx === state.turnIndex;
           const ownedCount = Object.values(state.properties).filter((pr) => pr.ownerId === pl.id).length;
@@ -1906,7 +1906,7 @@ export default function App() {
                 sfx.playClick();
                 if (pl.id === activePlayer.id) setDrawerTab('team');
               }}
-              className={`relative flex items-center gap-3 rounded-2xl px-3 py-1.5 text-left transition-all duration-200 cursor-pointer ${
+              className={`hud-card relative flex items-center gap-3 rounded-2xl px-3 py-1.5 text-left transition-all duration-200 cursor-pointer ${
                 isTurn
                   ? 'manga-slot-active bg-gradient-to-br from-[#FAF6EE] via-[#F4ECDC] to-[#EFE3C8] -translate-y-1.5'
                   : pl.bankrupt
@@ -1917,10 +1917,10 @@ export default function App() {
               {/* Active Turn Morandi Comic Badges (1P + ACTIVE) */}
               {isTurn && (
                 <>
-                  <span className="pointer-events-none absolute -top-3.5 left-2 z-20 -rotate-3 rounded-lg border-[2.5px] border-[#3B3532] bg-[#ECD8A4] px-2 py-0.5 text-xs font-black text-[#3B3532] shadow">
+                  <span className="hud-badge-p pointer-events-none absolute -top-3.5 left-2 z-20 -rotate-3 rounded-lg border-[2.5px] border-[#3B3532] bg-[#ECD8A4] px-2 py-0.5 text-xs font-black text-[#3B3532] shadow">
                     {idx + 1}P
                   </span>
-                  <span className="pointer-events-none absolute -top-3.5 right-3 z-20 -skew-x-12 border-[2.5px] border-[#3B3532] bg-gradient-to-r from-[#E4CA8D] to-[#EFE0B8] px-2.5 py-0.5 text-[11px] font-black tracking-wider text-[#3B3532] shadow">
+                  <span className="hud-badge-active pointer-events-none absolute -top-3.5 right-3 z-20 -skew-x-12 border-[2.5px] border-[#3B3532] bg-gradient-to-r from-[#E4CA8D] to-[#EFE0B8] px-2.5 py-0.5 text-[11px] font-black tracking-wider text-[#3B3532] shadow">
                     <span className="inline-block skew-x-12">ACTIVE</span>
                   </span>
                 </>
@@ -1928,7 +1928,7 @@ export default function App() {
 
               {/* Morandi Acrylic-Marker Trainer Face Avatar */}
               <div
-                className={`relative shrink-0 overflow-hidden rounded-xl border-[3px] border-[#3B3532] bg-[#FAF6EE] shadow-[3px_3px_0_rgba(59,53,50,0.75)] transition-transform duration-200 ${
+                className={`hud-avatar relative shrink-0 overflow-hidden rounded-xl border-[3px] border-[#3B3532] bg-[#FAF6EE] shadow-[3px_3px_0_rgba(59,53,50,0.75)] transition-transform duration-200 ${
                   isTurn ? 'h-[86px] w-[86px] -mt-3 ring-3 ring-[#E6CF96]' : 'h-[78px] w-[78px]'
                 }`}
               >
@@ -1942,7 +1942,7 @@ export default function App() {
 
               {/* Bold Trainer Name + Chunky 2x2 Interactive Animated Stat Tokens! */}
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 border-b-2 border-slate-900/15 pb-1">
+                <div className="hud-name-row flex items-center gap-1.5 border-b-2 border-slate-900/15 pb-1">
                   <span
                     className="text-lg font-black tracking-wide truncate leading-none"
                     style={{ color: isTurn ? pl.color : '#1e293b' }}
@@ -1956,7 +1956,7 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 text-sm sm:text-base">
+                <div className="hud-stats mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 text-sm sm:text-base">
                   <AnimatedStatToken
                     value={pl.money}
                     prefix="₽"

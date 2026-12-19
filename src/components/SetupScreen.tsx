@@ -50,17 +50,17 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[#EFEAE0]">
+    <div className="setup-root flex h-full w-full flex-col overflow-hidden bg-[#EFEAE0]">
       {/* Warm Morandi Acrylic Manga Top Header Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#EFE3C8] via-[#F7EFE0] to-[#EFE3C8] px-4 py-2">
+      <div className="setup-header flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#EFE3C8] via-[#F7EFE0] to-[#EFE3C8] px-4 py-2">
         <div className="flex items-center gap-2.5">
           <PokeBallIcon className="h-9 w-9 animate-bob" />
-          <div className="n-stroke text-2xl sm:text-3xl font-black tracking-wider text-[#FAF6EE]">
+          <div className="setup-title n-stroke text-2xl sm:text-3xl font-black tracking-wider text-[#FAF6EE]">
             阿冬的寶可夢大富翁
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="setup-controls flex items-center gap-2.5">
           {onOpenGuide && (
             <button
               onClick={() => {
@@ -125,7 +125,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       </div>
 
       {/* FULL-SCREEN 8-SPLIT MORANDI ACRYLIC MANGA COMIC PANEL ROSTER (4x2)! */}
-      <div className="grid flex-1 min-h-0 grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-2 bg-[#EFEAE0] p-2">
+      <div className="setup-grid grid flex-1 min-h-0 grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-2 bg-[#EFEAE0] p-2">
         {TRAINERS.map((t) => {
           const slotIdx = selectedIds.indexOf(t.id);
           const selected = slotIdx >= 0;
@@ -135,7 +135,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               key={t.id}
               type="button"
               onClick={() => toggleTrainer(t.id)}
-              className={`group relative h-full w-full overflow-hidden rounded-2xl border-[3.5px] text-left transition-all duration-200 cursor-pointer ${
+              className={`trainer-card group relative h-full w-full overflow-hidden rounded-2xl border-[3.5px] text-left transition-all duration-200 cursor-pointer ${
                 selected
                   ? 'z-10 scale-[1.01] shadow-[4px_4px_0_#3B3532]'
                   : 'opacity-82 hover:opacity-100 shadow-[2px_2px_0_rgba(59,53,50,0.4)]'
@@ -155,12 +155,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               />
 
               {/* Soft Warm Charcoal Readability Scrim for Bottom Skills */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#2F2A27]/92 via-[#2F2A27]/68 to-transparent" />
+              <div className="trainer-scrim pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#2F2A27]/92 via-[#2F2A27]/68 to-transparent" />
 
               {/* Top-Left Comic Player Seat Badge (P1..P4) */}
               {selected && (
                 <div
-                  className="n-skew animate-pop-banner absolute left-2.5 top-2.5 rounded-xl border-[2.5px] border-[#3B3532] px-3 py-0.5 shadow-[3px_3px_0_#3B3532]"
+                  className="trainer-seat n-skew animate-pop-banner absolute left-2.5 top-2.5 rounded-xl border-[2.5px] border-[#3B3532] px-3 py-0.5 shadow-[3px_3px_0_#3B3532]"
                   style={{ background: t.color }}
                 >
                   <span className="n-unskew n-stroke-sm block text-base font-black text-[#FAF6EE]">
@@ -170,7 +170,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               )}
 
               {/* Top-Right Partner Pokémon Pop-Out */}
-              <div className="pointer-events-none absolute right-2 top-2 flex flex-col items-center">
+              <div className="trainer-partner pointer-events-none absolute right-2 top-2 flex flex-col items-center">
                 <img
                   src={getPokemonArt(t.partnerId)}
                   alt={partner.name}
@@ -181,9 +181,9 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               </div>
 
               {/* Bottom Bold Manga Name + Passive & Active Skill Explanations */}
-              <div className="pointer-events-none absolute inset-x-2.5 bottom-2 space-y-1">
+              <div className="trainer-info pointer-events-none absolute inset-x-2.5 bottom-2 space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="n-stroke text-xl sm:text-2xl font-black text-[#FAF6EE] leading-none">
+                  <span className="trainer-name n-stroke text-xl sm:text-2xl font-black text-[#FAF6EE] leading-none">
                     {t.name}
                   </span>
                   <span className="rounded-md border-2 border-[#3B3532] bg-[#ECD8A4] px-1.5 py-0.5 text-[11px] font-black text-[#3B3532]">
@@ -191,7 +191,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   </span>
                 </div>
 
-                <div className="rounded-lg bg-[#2F2A27]/72 px-2 py-1 text-[11px] leading-snug backdrop-blur-[1px] space-y-0.5">
+                <div className="trainer-skills rounded-lg bg-[#2F2A27]/72 px-2 py-1 text-[11px] leading-snug backdrop-blur-[1px] space-y-0.5">
                   <div className="font-black text-[#EED59B]">
                     ★ {t.passiveName}：
                     <span className="font-bold text-[#FAF6EE]">{t.passiveDesc}</span>
@@ -208,7 +208,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       </div>
 
       {/* Sleek Bottom Comic Control Strip: P1-P4 Human/AI Toggles + START!! */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#F6F0E4] via-[#FAF6EE] to-[#F6F0E4] px-4 py-2.5">
+      <div className="setup-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#F6F0E4] via-[#FAF6EE] to-[#F6F0E4] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {selectedIds.map((tid, idx) => {
             const def = TRAINER_BY_ID[tid];
@@ -220,7 +220,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   sfx.playClick();
                   setHumanFlags((prev) => prev.map((v, i) => (i === idx ? !v : v)));
                 }}
-                className="n-btn flex items-center gap-2 rounded-xl bg-[#FAF6EE] px-3 py-1.5 text-sm font-black cursor-pointer"
+                className="setup-slot n-btn flex items-center gap-2 rounded-xl bg-[#FAF6EE] px-3 py-1.5 text-sm font-black cursor-pointer"
                 style={{ borderColor: def.color }}
               >
                 <img
@@ -247,7 +247,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         <button
           disabled={selectedIds.length !== 4}
           onClick={handleLaunch}
-          className="n-roll-hex flex items-center gap-2.5 rounded-2xl px-8 py-2.5 text-xl font-black text-[#FAF6EE] cursor-pointer"
+          className="start-btn n-roll-hex flex items-center gap-2.5 rounded-2xl px-8 py-2.5 text-xl font-black text-[#FAF6EE] cursor-pointer"
         >
           <DiceIcon className="w-7 h-7" />
           <span className="n-stroke text-2xl">START 出發！！</span>
@@ -287,13 +287,13 @@ export const DraftCeremony: React.FC<DraftCeremonyProps> = ({ state, reveals, on
 
   return (
     <div
-      className="h-full w-full flex flex-col items-center justify-center bg-[#E4ECE4] bg-cover bg-center p-4"
+      className="draft-root h-full w-full flex flex-col items-center justify-center bg-[#E4ECE4] bg-cover bg-center p-4"
       style={{
         backgroundImage: `linear-gradient(rgba(246, 241, 231, 0.34), rgba(59, 53, 50, 0.24)), url('./assets/bg/arena-grass.jpg')`,
       }}
     >
-      <div className="n-plaque w-full max-w-4xl rounded-3xl p-5 text-center">
-        <div className="flex items-center justify-between">
+      <div className="draft-plaque n-plaque w-full max-w-4xl rounded-3xl p-5 text-center">
+        <div className="draft-head flex items-center justify-between">
           <div className="n-stroke text-2xl font-black text-[#E8CF96]">夥伴抽選！</div>
           <button
             onClick={() => {
@@ -307,7 +307,7 @@ export const DraftCeremony: React.FC<DraftCeremonyProps> = ({ state, reveals, on
         </div>
 
         {currentSp && currentOwner && (
-          <div key={step} className="animate-pop-banner my-4 flex flex-col items-center">
+          <div key={step} className="draft-reveal animate-pop-banner my-4 flex flex-col items-center">
             <div
               className="rounded-full border-2 border-white px-5 py-1 text-sm font-black text-white shadow"
               style={{ background: currentOwner.color }}
@@ -317,13 +317,13 @@ export const DraftCeremony: React.FC<DraftCeremonyProps> = ({ state, reveals, on
             <img
               src={getPokemonArt(currentSp.id)}
               alt={currentSp.name}
-              className="my-2 h-36 w-36 object-contain drop-shadow-2xl"
+              className="draft-img my-2 h-36 w-36 object-contain drop-shadow-2xl"
             />
-            <div className="text-2xl font-black text-slate-900">{currentSp.name}</div>
+            <div className="draft-name text-2xl font-black text-slate-900">{currentSp.name}</div>
           </div>
         )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
+        <div className="draft-grid grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
           {state.players.map((pl) => {
             const shownIds = reveals
               .slice(0, step + 1)
@@ -332,7 +332,7 @@ export const DraftCeremony: React.FC<DraftCeremonyProps> = ({ state, reveals, on
             return (
               <div
                 key={pl.id}
-                className="rounded-2xl border-3 bg-white p-2.5"
+                className="draft-card rounded-2xl border-3 bg-white p-2.5"
                 style={{ borderColor: pl.color }}
               >
                 <div className="flex items-center gap-2 mb-2">

@@ -495,3 +495,70 @@
 .animate-defeat-drop {
   animation: defeatDrop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+
+/* Mobile landscape only (phone height <=520px); desktop unaffected. */
+@media (orientation: landscape) and (max-height: 520px) {
+  /* ---- main board: top ---- */
+  .top-hud { padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
+  .top-turn { padding: 4px 10px; border-width: 3px; border-radius: 14px; }
+  .top-turn span { font-size: 15px; }
+  .top-menu { gap: 6px; }
+  .top-menu-btn { width: 40px; height: 40px; border-width: 3px; border-radius: 13px; }
+  .top-menu-btn svg { width: 22px; height: 22px; }
+
+  /* ---- main board: bottom player HUD (was ~110px, target ~76px) ---- */
+  .hud-bar { gap: 8px; padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .hud-card { gap: 8px; padding: 6px 8px; border-radius: 14px; }
+  .hud-avatar { width: 54px !important; height: 54px !important; margin-top: 0 !important; border-width: 2.5px; }
+  .hud-badge-p { top: -9px; left: 6px; font-size: 10px; padding: 0 6px; }
+  .hud-badge-active { top: -9px; right: 6px; font-size: 9px; padding: 0 6px; letter-spacing: .04em; }
+  .hud-name-row { padding-bottom: 2px; padding-right: 54px; } /* ACTIVE never covers name */
+  .hud-name-row > span:first-child { font-size: 14px; }
+  /* money column wider than energy: ₽12,345 fits, no overlap */
+  .hud-stats { grid-template-columns: 1.45fr 0.75fr; gap: 2px 6px; margin-top: 3px; font-size: 13px; }
+  .hud-stats svg { width: 14px; height: 14px; }
+  .hud-stats > span { padding: 0 2px; gap: 3px; min-width: 0; }
+
+  /* ---- action dock + minimap follow the shorter HUD ---- */
+  .action-dock { bottom: 86px; right: 92px; gap: 6px; }
+  .dock-row button { padding: 5px 12px; font-size: 14px; border-radius: 13px; }
+  .dice-btn { width: 52px; height: 52px; border-width: 3px; border-radius: 14px; }
+  .roll-btn { height: 52px; padding: 0 20px; border-radius: 14px; }
+  .roll-btn span:last-child { font-size: 24px; }
+  .minimap-wrap { bottom: 86px; right: max(8px, env(safe-area-inset-right)); }
+  .minimap-canvas { width: 72px; height: 72px; }
+  .fork-prompt { bottom: 92px; padding: 10px 16px; }
+
+  /* ---- setup / start screen ---- */
+  .setup-header { padding: 5px 12px; gap: 8px; flex-wrap: nowrap; }
+  .setup-title { font-size: 20px; white-space: nowrap; }
+  .setup-controls { gap: 6px; flex-wrap: nowrap; }
+  .setup-controls button { padding: 3px 8px; font-size: 11px; white-space: nowrap; }
+  .setup-grid { gap: 6px; padding: 6px; }
+  .trainer-scrim { height: 100%; }
+  .trainer-seat { left: 6px; top: 6px; padding: 0 8px; }
+  .trainer-seat span { font-size: 12px; }
+  .trainer-partner { right: 6px; top: 6px; }
+  .trainer-partner img { width: 40px; height: 40px; }
+  .trainer-info { left: 8px; right: 8px; bottom: 6px; }
+  .trainer-name { font-size: 16px; }
+  .trainer-skills { font-size: 10px; line-height: 1.3; padding: 3px 6px; }
+  .trainer-skills > div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .setup-footer { padding: 5px 12px; gap: 8px; flex-wrap: nowrap; }
+  .setup-slot { padding: 3px 8px; font-size: 12px; gap: 5px; white-space: nowrap; }
+  .setup-slot img { width: 22px; height: 22px; }
+  .start-btn { padding: 5px 20px; }
+  .start-btn span:last-child { font-size: 18px; white-space: nowrap; }
+
+  /* ---- draft reveal: two columns, no dead space, never clipped ---- */
+  .draft-root { padding: 8px; }
+  .draft-plaque { max-height: calc(100dvh - 16px); overflow-y: auto; padding: 12px 16px;
+                  display: grid; grid-template-columns: 200px 1fr; column-gap: 16px; align-items: center; }
+  .draft-head { grid-column: 1 / -1; }
+  .draft-reveal { margin: 4px 0; }
+  .draft-img { width: 96px; height: 96px; margin: 4px 0; }
+  .draft-name { font-size: 20px; }
+  .draft-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .draft-card { padding: 8px; }
+}
