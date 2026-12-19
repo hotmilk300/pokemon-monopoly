@@ -580,18 +580,20 @@ export default function App() {
     [advanceTurn, flashBanner],
   );
 
-  // Resolve landing on a tile after all steps are completed
+  // Resolve landing on a tile after all steps are completed (skipClash=true after 1v1 clash so roller still triggers final tile!)
   const resolveLanding = useCallback(
-    (s: GameState, nodeId: number) => {
+    (s: GameState, nodeId: number, skipClash = false) => {
       const next = cloneState(s);
       const player = next.players[next.turnIndex];
       const node = NODE_BY_ID[nodeId];
       next.turnPhase = 'resolving';
 
       // === PRIORITY 1: SAME-TILE FORCED 1v1 CLASH! (Players NEVER share a tile!) ===
-      const rival = next.players.find(
-        (p) => !p.bankrupt && p.id !== player.id && p.nodeId === nodeId,
-      );
+      const rival = skipClash
+        ? undefined
+        : next.players.find(
+            (p) => !p.bankrupt && p.id !== player.id && p.nodeId === nodeId,
+          );
       if (rival) {
         // Bug #1 Fix: If EITHER side is Human (attacker OR defender!), let Human pick their fighter!
         if (player.isHuman || rival.isHuman) {
@@ -605,7 +607,7 @@ export default function App() {
           setState(next);
           return;
         } else {
-          // AI vs AI 1v1 Clash -> Capped fine via calcClashFine + knocked back 1 tile!
+          // AI vs AI 1v1 Clash -> Capped fine + knocked back 1 tile -> THEN rolling AI still triggers final tile!
           const pMon = getPartyPokemon(player)[0] || player.pokemon[0];
           const rMon = getPartyPokemon(rival)[0] || rival.pokemon[0];
           const pCp = pMon ? calcPokemonCP(pMon, player.trainerId) : 200;
@@ -623,7 +625,11 @@ export default function App() {
           triggerCoins(-fine, loserIdx, winnerIdx, `⚔️ -₽${fine}`);
           flashBanner(`⚔️ 狹路相逢！${winner.name} 擊退 ${loser.name} 搶走 ₽${fine}！`);
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 1050);
+          const finalNodeId = player.nodeId;
+          if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+          beatTimerRef.current = window.setTimeout(() => {
+            resolveLanding(next, finalNodeId, true);
+          }, 1150);
           return;
         }
       }
@@ -1054,7 +1060,7 @@ export default function App() {
           pl.nodeId = toId;
           next.stepsRemaining = remainingAfter;
 
-          // Passing Indigo Plateau (#26) ALWAYS pays salary + auto-sells specialties!
+          // Passing Indigo Plateau (#26) ALWAYS pays salary + auto-sells specialties (non-blocking coin FX only so it NEVER covers walking/modal animations!)
           if (toId === 26) {
             const bonus = 1200;
             let specProfit = 0;
@@ -1067,13 +1073,14 @@ export default function App() {
                 pl.inventory.specialties[specId] = 0;
               }
             }
-            pl.money += bonus + specProfit;
+            const totalGain = bonus + specProfit;
+            pl.money += totalGain;
             pl.energy = Math.min(pl.maxEnergy, pl.energy + 60);
-            triggerCoins(bonus + specProfit, next.turnIndex);
-            flashBanner(
-              specProfit > 0
-                ? `👑 經過石英高原！領俸祿 ₽1,200 ＋ 特產大賣 ₽${specProfit}！`
-                : `👑 經過石英高原！領取聯盟俸祿 +₽1,200 ＋ 60⚡！`,
+            triggerCoins(
+              totalGain,
+              next.turnIndex,
+              undefined,
+              specProfit > 0 ? `👑 俸祿+特產 +₽${totalGain.toLocaleString()}` : `👑 石英俸祿 +₽1,200`,
             );
           }
 
@@ -2865,7 +2872,7 @@ export default function App() {
               if (defenderHpMap[m.uid] !== undefined) m.hp = defenderHpMap[m.uid];
             });
 
-            // === SAME-TILE 1v1 CLASH RESOLUTION (Capped 15% fine up to ₽1,800 + knocked back 1 tile!) ===
+            // === SAME-TILE 1v1 CLASH RESOLUTION (Loser pays capped fine & retreats 1 tile -> ROLLER STILL TRIGGERS FINAL TILE!) ===
             if (ctx.mode === 'clash') {
               const winner = attackerWon ? atk : def;
               const loser = attackerWon ? def : atk;
@@ -2876,15 +2883,25 @@ export default function App() {
               winner.money += fine;
               winner.battleWins += 1;
               loser.nodeId = findUnoccupiedBackNode(next.players, ctx.nodeId, loser.id);
+              const { evolved } = grantTeamExp(winner, 120);
+              for (const ev of evolved) registerSpecies(next, ev.toId, winner.id);
+
+              next.modal = null;
+              next.turnPhase = 'resolving';
+              setState(next);
               triggerCoins(-fine, loserIdx, winnerIdx, `💸 -₽${fine}`);
               if (winner.isHuman) triggerConfetti();
-              applyExpAndAdvance(
-                next,
-                winner,
-                120,
-                false,
-                `⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`,
-              );
+
+              const clashMsg = `⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`;
+              if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
+              splashTimerRef.current = window.setTimeout(() => flashBanner(clashMsg), 220);
+
+              // After clash splash settles, rolling player (atk) still triggers the tile effect of their final resting tile!
+              const rollerFinalNodeId = atk.nodeId;
+              if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+              beatTimerRef.current = window.setTimeout(() => {
+                resolveLanding(next, rollerFinalNodeId, true);
+              }, 1180);
               return;
             }
 
