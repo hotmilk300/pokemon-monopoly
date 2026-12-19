@@ -76,7 +76,7 @@ export function preloadCoreAssets(onProgress?: (pct: number) => void): Promise<v
   }
   const entries: [string, string][] = [
     ...Object.entries(CORE_ASSETS),
-    ...TRAINER_IDS.map((id): [string, string] => [`portrait_${id}`, `./assets/trainers/${id}.png`]),
+    ...TRAINER_IDS.map((id): [string, string] => [`portrait_${id}`, `./assets/trainers/${id}.jpg`]),
     ...TRAINER_IDS.map((id): [string, string] => [`chibi_${id}`, `./assets/trainers-chibi/${id}.png`]),
   ];
   let done = 0;

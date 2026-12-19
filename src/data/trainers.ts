@@ -16,7 +16,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: 0,
     startEnergyDelta: 0,
     draftRule: 'standard',
-    portrait: './assets/trainers/ash.png',
+    portrait: './assets/trainers/ash.jpg',
     aiStyle: 'aggressive',
   },
   {
@@ -34,7 +34,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: 0,
     startEnergyDelta: -20,
     draftRule: 'standard',
-    portrait: './assets/trainers/red.png',
+    portrait: './assets/trainers/red.jpg',
     aiStyle: 'aggressive',
   },
   {
@@ -52,7 +52,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: 0,
     startEnergyDelta: 20,
     draftRule: 'standard',
-    portrait: './assets/trainers/misty.png',
+    portrait: './assets/trainers/misty.jpg',
     aiStyle: 'defender',
   },
   {
@@ -70,7 +70,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: -400,
     startEnergyDelta: 0,
     draftRule: 'rocket',
-    portrait: './assets/trainers/rocket.png',
+    portrait: './assets/trainers/rocket.jpg',
     aiStyle: 'schemer',
   },
   {
@@ -88,7 +88,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: -400,
     startEnergyDelta: 40,
     draftRule: 'cynthia',
-    portrait: './assets/trainers/cynthia.png',
+    portrait: './assets/trainers/cynthia.jpg',
     aiStyle: 'elite',
   },
   {
@@ -106,7 +106,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: 400,
     startEnergyDelta: 0,
     draftRule: 'standard',
-    portrait: './assets/trainers/brock.png',
+    portrait: './assets/trainers/brock.jpg',
     aiStyle: 'defender',
   },
   {
@@ -124,7 +124,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: 0,
     startEnergyDelta: 20,
     draftRule: 'standard',
-    portrait: './assets/trainers/sabrina.png',
+    portrait: './assets/trainers/sabrina.jpg',
     aiStyle: 'collector',
   },
   {
@@ -142,7 +142,7 @@ export const TRAINERS: TrainerDef[] = [
     startMoneyDelta: 300,
     startEnergyDelta: 30,
     draftRule: 'standard',
-    portrait: './assets/trainers/lance.png',
+    portrait: './assets/trainers/lance.jpg',
     aiStyle: 'aggressive',
   },
 ];
