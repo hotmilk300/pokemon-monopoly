@@ -162,6 +162,7 @@ export interface Inventory {
   siegeHorn: number; // Smash 50% Gym shield before siege!
   fortressShield: number; // Full shield + full garrison heal on 1 own Gym!
   roadblock: number; // Place trap on road tile ahead!
+  bitterHerb: number; // Lower 1 rival Pokémon's friendship by -25!
   substituteDoll: number;
   smokeBall: number;
   equipment: Record<string, number>;

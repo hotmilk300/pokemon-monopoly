@@ -179,6 +179,7 @@ export function createInitialInventory(trainerId: TrainerId): Inventory {
     siegeHorn: 0,
     fortressShield: 0,
     roadblock: 0,
+    bitterHerb: 0,
     substituteDoll: trainerId === 'rocket' ? 1 : 0,
     smokeBall: 1,
     equipment: {},
@@ -210,6 +211,74 @@ export function getPartyPokemon(player: PlayerState): OwnedPokemon[] {
 
 export function getGarrisonPokemon(player: PlayerState, nodeId: number): OwnedPokemon[] {
   return player.pokemon.filter((m) => m.assignedNodeId === nodeId);
+}
+
+// Double-verified check: is a Pokémon stationed in ANY Gym?
+export function isPokemonGarrisoned(state: GameState, mon: OwnedPokemon): boolean {
+  if (mon.assignedNodeId !== undefined) return true;
+  return Object.values(state.properties).some((p) => p.defenderUids.includes(mon.uid));
+}
+
+// Shared Fair Trade acceptance probability (strictly respects CP parity + rival Friendship!)
+export function calcFairTradeChance(
+  myMon: OwnedPokemon,
+  myTrainerId: TrainerId,
+  tgtMon: OwnedPokemon,
+  tgtTrainerId: TrainerId,
+  tgtIsHuman: boolean,
+  isMyLocked: boolean,
+  isTgtLocked: boolean,
+): { chance: number; reason?: string } {
+  if (isMyLocked || isTgtLocked) {
+    return { chance: 0, reason: '起始夥伴或駐守道館中無法交換' };
+  }
+  const tgtSp = POKEMON_BY_ID[tgtMon.speciesId];
+  if (tgtSp?.isMythical) {
+    return { chance: 0, reason: '幻獸無法交換' };
+  }
+  if (tgtIsHuman) {
+    return { chance: 1 };
+  }
+  if (tgtMon.friendship >= 75) {
+    return { chance: 0, reason: '親密度 ≥ 75，對手捨不得交換' };
+  }
+  const myCP = calcPokemonCP(myMon, myTrainerId);
+  const tgtCP = calcPokemonCP(tgtMon, tgtTrainerId);
+  if (myCP < tgtCP * 0.95) {
+    return { chance: 0, reason: `戰力不足（需 CP ≥ ${Math.ceil(tgtCP * 0.95)}）` };
+  }
+  let base =
+    tgtMon.friendship < 30
+      ? 0.82
+      : tgtMon.friendship < 45
+        ? 0.68
+        : tgtMon.friendship < 60
+          ? 0.48
+          : 0.28;
+  if (myCP >= tgtCP * 1.2) base += 0.18;
+  else if (myCP >= tgtCP * 1.1) base += 0.1;
+  return { chance: Math.min(0.95, +base.toFixed(2)) };
+}
+
+// Shared Substitute Doll heist probability (strictly locked at ❤️ >= 50 or protected!)
+export function calcDollHeistChance(
+  meTrainerId: TrainerId,
+  tgtMon: OwnedPokemon,
+  isTgtLocked: boolean,
+): { chance: number; reason?: string } {
+  const sp = POKEMON_BY_ID[tgtMon.speciesId];
+  if (isTgtLocked || sp?.isMythical) {
+    return { chance: 0, reason: '夥伴／駐守道館／幻獸受保護' };
+  }
+  if (tgtMon.equippedItem === 'sootheBell') {
+    return { chance: 0, reason: '配戴安撫之鈴，免疫偷換' };
+  }
+  if (tgtMon.friendship >= 50) {
+    return { chance: 0, reason: '親密度 ≥ 50，需先降親密度' };
+  }
+  const base = tgtMon.friendship < 30 ? 0.5 : 0.28;
+  const rocketBonus = meTrainerId === 'rocket' ? 0.12 : 0;
+  return { chance: Math.min(0.85, +(base + rocketBonus).toFixed(2)) };
 }
 
 export function calcPokemonCP(mon: OwnedPokemon, trainerId?: TrainerId): number {

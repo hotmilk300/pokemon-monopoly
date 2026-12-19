@@ -34,6 +34,8 @@ import {
   applyRareCandy,
   buildGymDefenseSquad,
   calcClashFine,
+  calcDollHeistChance,
+  calcFairTradeChance,
   calcPokemonCP,
   calculatePlayerTotalScore,
   calculatePropertyToll,
@@ -48,6 +50,7 @@ import {
   getSafariRecruitPrice,
   getUnownedBaseCount,
   grantTeamExp,
+  isPokemonGarrisoned,
   pickBestTeamUids,
   pickSafariCandidates,
   pickWildBaseSpecies,
@@ -358,6 +361,9 @@ export default function App() {
               parsed.registeredSpecies[m.speciesId] = pl.id;
             }
           }
+        }
+        for (const pl of parsed.players) {
+          if (pl.inventory.bitterHerb === undefined) pl.inventory.bitterHerb = 0;
         }
         setState(parsed);
       }
@@ -2430,20 +2436,77 @@ export default function App() {
         />
       )}
 
-      {/* 4. Link Trade Center Modal */}
+      {/* 4. Link Trade Center Modal (Double-Locked Garrison + CP/Bonds + Bitter Herb!) */}
       {state.modal?.type === 'trade' && (
         <TradeModal
+          state={state}
           current={activePlayer}
           others={state.players.filter((p) => p.id !== activePlayer.id)}
+          onUseBitterHerb={(tgtPid, tgtUid) => {
+            const next = cloneState(state);
+            const me = next.players[next.turnIndex];
+            const tgt = next.players.find((p) => p.id === tgtPid);
+            if (!tgt || (me.inventory.bitterHerb || 0) <= 0) return;
+            const mon = tgt.pokemon.find((m) => m.uid === tgtUid);
+            if (
+              !mon ||
+              mon.isStarter ||
+              isPokemonGarrisoned(next, mon) ||
+              POKEMON_BY_ID[mon.speciesId]?.isMythical ||
+              mon.equippedItem === 'sootheBell'
+            ) {
+              return;
+            }
+            me.inventory.bitterHerb = Math.max(0, (me.inventory.bitterHerb || 0) - 1);
+            mon.friendship = Math.max(10, mon.friendship - 25);
+            setState(next);
+          }}
           onFairSwap={(myUid, tgtPid, tgtUid) => {
             const next = cloneState(state);
             const me = next.players[next.turnIndex];
             const tgt = next.players.find((p) => p.id === tgtPid)!;
             const myIdx = me.pokemon.findIndex((m) => m.uid === myUid);
             const tgtIdx = tgt.pokemon.findIndex((m) => m.uid === tgtUid);
-            if (myIdx < 0 || tgtIdx < 0) return;
-            const [myMon] = me.pokemon.splice(myIdx, 1);
-            const [tgtMon] = tgt.pokemon.splice(tgtIdx, 1);
+            if (myIdx < 0 || tgtIdx < 0) return { success: false, message: '目標不存在！' };
+            const myMon = me.pokemon[myIdx];
+            const tgtMon = tgt.pokemon[tgtIdx];
+            const myLocked = myMon.isStarter || isPokemonGarrisoned(next, myMon);
+            const tgtLocked = tgtMon.isStarter || isPokemonGarrisoned(next, tgtMon);
+            const evalRes = calcFairTradeChance(
+              myMon,
+              me.trainerId,
+              tgtMon,
+              tgt.trainerId,
+              tgt.isHuman,
+              myLocked,
+              tgtLocked,
+            );
+            if (evalRes.chance <= 0) {
+              return { success: false, message: evalRes.reason || '無法交換！' };
+            }
+            const accepted = Math.random() < evalRes.chance;
+            if (!accepted) {
+              tgtMon.friendship = Math.min(100, tgtMon.friendship + 5);
+              setState(next);
+              window.setTimeout(
+                () =>
+                  finishTurnWithBeat(next, {
+                    banner: `🙅 ${tgt.name} 婉拒了交換！`,
+                    splash: {
+                      image: './assets/scenes/trade_manga.jpg',
+                      trainerPortrait: TRAINER_BY_ID[tgt.trainerId].portrait,
+                      pokemonId: tgtMon.speciesId,
+                    },
+                  }),
+                900,
+              );
+              return {
+                success: false,
+                message: `🙅 ${tgt.name} 捨不得交出【${POKEMON_BY_ID[tgtMon.speciesId].name}】（❤️+5）！`,
+              };
+            }
+            me.pokemon.splice(myIdx, 1);
+            tgt.pokemon.splice(tgtIdx, 1);
             myMon.friendship = 55;
             tgtMon.friendship = 55;
             me.pokemon.push(tgtMon);
@@ -2454,7 +2517,13 @@ export default function App() {
             registerSpecies(next, tgtMon.speciesId, me.id);
             finishTurnWithBeat(next, {
               banner: `🔄 連線交換成功！獲得【${POKEMON_BY_ID[tgtMon.speciesId].name}】！`,
+              splash: {
+                image: './assets/scenes/trade_manga.jpg',
+                pokemonId: tgtMon.speciesId,
+                trainerPortrait: TRAINER_BY_ID[me.trainerId].portrait,
+              },
             });
+            return { success: true, message: '交換成功！' };
           }}
           onDollHeist={(tgtPid, tgtUid) => {
             const next = cloneState(state);
@@ -2464,30 +2533,49 @@ export default function App() {
             if (idx < 0 || me.inventory.substituteDoll <= 0) {
               return { success: false, message: '沒有替身娃娃或目標不存在！' };
             }
-            me.inventory.substituteDoll -= 1;
             const mon = tgt.pokemon[idx];
-            const baseRate = mon.friendship < 30 ? 0.65 : mon.friendship < 45 ? 0.48 : 0.35;
-            const rocketBonus = me.trainerId === 'rocket' ? 0.15 : 0;
-            const success = Math.random() < baseRate + rocketBonus;
+            const tgtLocked = mon.isStarter || isPokemonGarrisoned(next, mon);
+            const evalRes = calcDollHeistChance(me.trainerId, mon, tgtLocked);
+            if (evalRes.chance <= 0) {
+              return { success: false, message: evalRes.reason || '目標受保護，無法偷換！' };
+            }
+            me.inventory.substituteDoll -= 1;
+            const success = Math.random() < evalRes.chance;
             if (success) {
               tgt.pokemon.splice(idx, 1);
               mon.friendship = 40;
               me.pokemon.push(mon);
               next.ownedFamilies[mon.familyId] = me.id;
               registerSpecies(next, mon.speciesId, me.id);
-              flashBanner(`🧸 替身娃娃偷換大成功！搶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`);
-              setState(next);
-              window.setTimeout(() => advanceTurn(next), 1400);
+              finishTurnWithBeat(next, {
+                banner: `🧸 替身娃娃偷換大成功！搶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`,
+                splash: {
+                  image: './assets/destiny/found_doll.jpg',
+                  pokemonId: mon.speciesId,
+                  trainerPortrait: TRAINER_BY_ID[me.trainerId].portrait,
+                },
+              });
               return {
                 success: true,
-                message: `🎉 偷換成功！把替身娃娃塞給 ${tgt.name}，帶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`,
+                message: `🎉 偷換成功！帶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`,
               };
             } else {
               mon.friendship = Math.min(100, mon.friendship + 15);
               setState(next);
+              window.setTimeout(
+                () =>
+                  finishTurnWithBeat(next, {
+                    banner: `🚨 偷換失敗！${POKEMON_BY_ID[mon.speciesId].name}識破了替身娃娃！`,
+                    splash: {
+                      image: './assets/destiny/found_doll.jpg',
+                      pokemonId: mon.speciesId,
+                    },
+                  }),
+                900,
+              );
               return {
                 success: false,
-                message: `🚨 警報響起！${POKEMON_BY_ID[mon.speciesId].name}識破了替身娃娃！娃娃被沒收且對手警覺提升！`,
+                message: `🚨 偷換失敗！娃娃被沒收且【${POKEMON_BY_ID[mon.speciesId].name}】❤️ +15！`,
               };
             }
           }}
@@ -3190,6 +3278,35 @@ export default function App() {
               subBadge: NODE_BY_ID[targetId].name,
               trainerPortrait: undefined,
               accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
+              autoCloseMs: 950,
+            });
+            setState(next);
+          }}
+          onUseBitterHerb={(tgtPid, tgtUid) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const tgt = next.players.find((p) => p.id === tgtPid);
+            if (!tgt || (pl.inventory.bitterHerb || 0) <= 0) return;
+            const mon = tgt.pokemon.find((m) => m.uid === tgtUid);
+            if (
+              !mon ||
+              mon.isStarter ||
+              isPokemonGarrisoned(next, mon) ||
+              POKEMON_BY_ID[mon.speciesId]?.isMythical ||
+              mon.equippedItem === 'sootheBell'
+            ) {
+              return;
+            }
+            pl.inventory.bitterHerb = Math.max(0, (pl.inventory.bitterHerb || 0) - 1);
+            mon.friendship = Math.max(10, mon.friendship - 25);
+            setShowItemBag(false);
+            sfx.playAlarm();
+            showSplash({
+              image: './assets/scenes/trade_manga.jpg',
+              badge: `🌿 苦味草藥！`,
+              subBadge: `${tgt.name} 的 ${POKEMON_BY_ID[mon.speciesId].name} ❤️ -25`,
+              pokemonId: mon.speciesId,
+              accent: 'linear-gradient(135deg, #16a34a, #0d9488)',
               autoCloseMs: 950,
             });
             setState(next);

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NODE_BY_ID } from '../data/mapKanto';
 import { getPokemonArt, POKEMON_BY_ID } from '../data/pokemon';
 import { sfx } from '../engine/audio';
+import { isPokemonGarrisoned } from '../engine/gameLogic';
 import { GameState, PlayerState } from '../types/game';
 
 interface ItemBagModalProps {
@@ -12,6 +13,7 @@ interface ItemBagModalProps {
   onUseSiegeHorn: () => void;
   onUseFortressShield: (nodeId: number) => void;
   onUseRoadblock: () => void;
+  onUseBitterHerb: (targetPlayerId: string, targetMonUid: string) => void;
   onUsePotion: () => void;
   onUseEnergyDrink: () => void;
   onClose: () => void;
@@ -25,14 +27,16 @@ export const ItemBagModal: React.FC<ItemBagModalProps> = ({
   onUseSiegeHorn,
   onUseFortressShield,
   onUseRoadblock,
+  onUseBitterHerb,
   onUsePotion,
   onUseEnergyDrink,
   onClose,
 }) => {
-  const [subMode, setSubMode] = useState<'main' | 'remote' | 'candy' | 'shield'>('main');
+  const [subMode, setSubMode] = useState<'main' | 'remote' | 'candy' | 'shield' | 'bitter'>('main');
   const ownGyms = Object.values(state.properties).filter(
     (p) => p.ownerId === player.id && NODE_BY_ID[p.nodeId]?.type === 'gym',
   );
+  const rivals = state.players.filter((p) => !p.bankrupt && p.id !== player.id);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
@@ -91,6 +95,14 @@ export const ItemBagModal: React.FC<ItemBagModalProps> = ({
                   tag: '前方設路障',
                   cnt: player.inventory.roadblock,
                   action: onUseRoadblock,
+                },
+                {
+                  id: 'bitterHerb',
+                  icon: './assets/items/repel.png',
+                  name: '苦味草藥',
+                  tag: '對手 ❤️ -25',
+                  cnt: player.inventory.bitterHerb || 0,
+                  action: () => setSubMode('bitter'),
                 },
                 {
                   id: 'potion',
@@ -201,6 +213,55 @@ export const ItemBagModal: React.FC<ItemBagModalProps> = ({
                       ⚡{g.shieldEnergy}/{g.maxShieldEnergy}
                     </span>
                   </button>
+                ))}
+              </div>
+              <div className="text-center">
+                <button
+                  onClick={() => setSubMode('main')}
+                  className="n-btn rounded-xl bg-slate-200 px-5 py-2 text-sm font-black text-slate-800 cursor-pointer"
+                >
+                  返回
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Pick Rival Pokémon for Bitter Herb (❤️ -25) */}
+          {subMode === 'bitter' && (
+            <div className="space-y-3">
+              <div className="text-xl font-black text-slate-900 text-center">🌿 選擇目標（親密度 -25）</div>
+              <div className="max-h-72 overflow-y-auto space-y-2.5 p-1">
+                {rivals.map((rv) => (
+                  <div key={rv.id} className="rounded-2xl border-2 border-slate-900/15 bg-white/80 p-2.5">
+                    <div className="mb-1.5 text-xs font-black" style={{ color: rv.color }}>
+                      {rv.name}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {rv.pokemon.map((m) => {
+                        const sp = POKEMON_BY_ID[m.speciesId];
+                        const blocked =
+                          m.isStarter ||
+                          isPokemonGarrisoned(state, m) ||
+                          Boolean(sp.isMythical) ||
+                          m.equippedItem === 'sootheBell' ||
+                          m.friendship <= 10;
+                        return (
+                          <button
+                            key={m.uid}
+                            disabled={blocked}
+                            onClick={() => onUseBitterHerb(rv.id, m.uid)}
+                            className="n-btn flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1.5 text-left cursor-pointer disabled:opacity-35"
+                          >
+                            <img src={getPokemonArt(m.speciesId)} alt="" className="h-9 w-9 object-contain" />
+                            <div className="leading-tight">
+                              <div className="text-xs font-black text-slate-900">{sp.name}</div>
+                              <div className="text-[10px] font-black text-pink-600">❤️{m.friendship}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ))}
               </div>
               <div className="text-center">

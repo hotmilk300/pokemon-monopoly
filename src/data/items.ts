@@ -141,6 +141,15 @@ export const SHOP_ITEMS: ItemDef[] = [
     color: '#EA580C',
   },
   {
+    id: 'bitterHerb',
+    name: '苦味草藥',
+    category: 'special',
+    price: 650,
+    icon: './assets/items/repel.png',
+    shortDesc: '對手 1 隻寶可夢 ❤️-25',
+    color: '#16A34A',
+  },
+  {
     id: 'substituteDoll',
     name: '替身娃娃',
     category: 'special',
