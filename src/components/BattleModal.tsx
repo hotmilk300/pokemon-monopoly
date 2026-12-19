@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getPokemonArt, POKEMON_BY_ID, TYPE_META } from '../data/pokemon';
 import { TRAINER_BY_ID } from '../data/trainers';
 import { sfx } from '../engine/audio';
-import { calcPokemonCP, computeAttackDamage, evaluateBonds } from '../engine/gameLogic';
+import { calcPokemonCP, calcStats, computeAttackDamage, evaluateBonds } from '../engine/gameLogic';
 import { ActiveBattleContext, OwnedPokemon, PlayerState } from '../types/game';
 import { EnergyIcon, ShieldIcon } from './GameIcons';
 
@@ -19,11 +19,29 @@ interface BattleModalProps {
   }) => void;
 }
 
-interface FighterRuntime {
+interface UnitRuntime {
   mon: OwnedPokemon;
+  side: 'atk' | 'def';
+  slot: number; // 0, 1, 2
   hp: number;
   maxHp: number;
   charge: number;
+  cd: number;
+  cdMax: number;
+  sashUsed: boolean;
+  lunging: boolean;
+  hitFlash: boolean;
+  lastDmg?: { val: number; se: boolean; id: number; heal?: boolean };
+}
+
+interface ProjectileFx {
+  id: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  color: string;
+  isUlt: boolean;
 }
 
 const MOVE_NAMES: Record<string, string[]> = {
@@ -39,6 +57,18 @@ const MOVE_NAMES: Record<string, string[]> = {
   normal: ['破壞光線！', '泰山壓頂！', '高速星星！'],
 };
 
+// Auto-Chess 3v3 Formation Coordinates (% within arena)
+const ATK_SLOTS = [
+  { x: 32, y: 46 }, // Front Top
+  { x: 35, y: 74 }, // Front Bottom
+  { x: 16, y: 60 }, // Back Ranged
+];
+const DEF_SLOTS = [
+  { x: 66, y: 46 }, // Front Top
+  { x: 64, y: 74 }, // Front Bottom
+  { x: 82, y: 60 }, // Back Support / Clone
+];
+
 export const BattleModal: React.FC<BattleModalProps> = ({
   context,
   attacker,
@@ -46,6 +76,8 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   defaultSpeed,
   onComplete,
 }) => {
+  const isAutoChess = context.mode === 'team' || context.mode === 'siege' || context.mode === 'boss';
+
   const atkMons = useMemo(
     () =>
       context.attackerTeamUids
@@ -58,40 +90,75 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   const atkBonds = useMemo(() => evaluateBonds(atkMons), [atkMons]);
   const defBonds = useMemo(() => evaluateBonds(defMons), [defMons]);
 
-  const [atkTeam, setAtkTeam] = useState<FighterRuntime[]>(() =>
-    atkMons.map((m) => ({ mon: m, hp: Math.max(15, m.hp), maxHp: m.maxHp, charge: 25 })),
-  );
-  const [defTeam, setDefTeam] = useState<FighterRuntime[]>(() =>
-    defMons.map((m) => ({ mon: m, hp: Math.max(15, m.hp), maxHp: m.maxHp, charge: 20 })),
-  );
+  // Apply Lance / Siege Horn Shield Pierce at battle start!
+  const initialShield = useMemo(() => {
+    const raw = context.gymShieldBefore ?? 0;
+    const pierce = attacker.nextBattleBuff?.shieldPierce ?? 0;
+    return Math.max(0, Math.round(raw * (1 - pierce)));
+  }, [context.gymShieldBefore, attacker.nextBattleBuff?.shieldPierce]);
 
-  const [shield, setShield] = useState(context.gymShieldBefore ?? 0);
-  const maxShield = Math.max(1, context.gymShieldBefore ?? 0);
+  const makeUnit = (mon: OwnedPokemon, side: 'atk' | 'def', slot: number): UnitRuntime => {
+    const tId = side === 'atk' ? attacker.trainerId : defender?.trainerId;
+    const stats = calcStats(mon, tId);
+    const cdMax = Math.max(4, Math.round(12 - stats.spd / 20));
+    return {
+      mon,
+      side,
+      slot,
+      hp: Math.max(18, mon.hp),
+      maxHp: mon.maxHp,
+      charge: side === 'atk' ? 25 : 20,
+      cd: Math.max(1, slot * 2 + (side === 'atk' ? 1 : 2)),
+      cdMax,
+      sashUsed: false,
+      lunging: false,
+      hitFlash: false,
+    };
+  };
+
+  const [atkUnits, setAtkUnits] = useState<UnitRuntime[]>(() =>
+    atkMons.map((m, i) => makeUnit(m, 'atk', i)),
+  );
+  const [defUnits, setDefUnits] = useState<UnitRuntime[]>(() =>
+    defMons.map((m, i) => makeUnit(m, 'def', i)),
+  );
+  const [shield, setShield] = useState(initialShield);
+  const maxShield = Math.max(1, context.gymShieldBefore ?? 1);
   const [speed, setSpeed] = useState<1 | 2>(defaultSpeed);
   const [cheerCount, setCheerCount] = useState(0);
-  const [lungeSide, setLungeSide] = useState<'left' | 'right' | null>(null);
-  const [hitSide, setHitSide] = useState<'left' | 'right' | null>(null);
-  const [beam, setBeam] = useState<{ dir: 'right' | 'left'; color: string; id: number } | null>(null);
+  const [projectiles, setProjectiles] = useState<ProjectileFx[]>([]);
   const [arenaShake, setArenaShake] = useState(false);
-  const [dmgPop, setDmgPop] = useState<{ side: 'left' | 'right'; val: number; se: boolean; id: number } | null>(null);
-  const [banner, setBanner] = useState<{ text: string; sub?: string; color: string; id: number } | null>(null);
+  const [ultBanner, setUltBanner] = useState<{ text: string; color: string; id: number } | null>(null);
   const [finished, setFinished] = useState<'attacker' | 'defender' | null>(null);
 
+  const fxSeqRef = useRef(1);
   const stateRef = useRef({
-    atkTeam: atkMons.map((m) => ({ mon: m, hp: Math.max(15, m.hp), maxHp: m.maxHp, charge: 25 })),
-    defTeam: defMons.map((m) => ({ mon: m, hp: Math.max(15, m.hp), maxHp: m.maxHp, charge: 20 })),
-    shield: context.gymShieldBefore ?? 0,
-    turn: 0,
+    atkUnits: atkMons.map((m, i) => makeUnit(m, 'atk', i)),
+    defUnits: defMons.map((m, i) => makeUnit(m, 'def', i)),
+    shield: initialShield,
+    tick: 0,
     done: false,
   });
 
-  // Switch BGM to energetic Battle theme during combat, restore Map theme on exit!
+  // Battle BGM lifecycle
   useEffect(() => {
     sfx.setBgm('battle');
     return () => {
       sfx.setBgm('map');
     };
   }, []);
+
+  const gymDefMult =
+    context.mode === 'siege' || context.mode === 'team'
+      ? context.gymLevel === 3
+        ? 1.5
+        : context.gymLevel === 2
+          ? 1.3
+          : 1.15
+      : 1.0;
+  const dojoAtkMult = context.gymSpec === 'dojo' ? 1.18 : 1.0;
+  const atkBuffDmg = 1 + (attacker.nextBattleBuff?.dmgBonus || 0);
+  const atkBuffCrit = attacker.nextBattleBuff?.critBonus || 0;
 
   const finishBattle = (winner: 'attacker' | 'defender') => {
     if (stateRef.current.done) return;
@@ -101,9 +168,13 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     else sfx.playDefeat();
 
     const attackerHpMap: Record<string, number> = {};
-    stateRef.current.atkTeam.forEach((f) => (attackerHpMap[f.mon.uid] = Math.max(0, Math.round(f.hp))));
+    stateRef.current.atkUnits.forEach((u) => {
+      if (!u.mon.isClone) attackerHpMap[u.mon.uid] = Math.max(0, Math.round(u.hp));
+    });
     const defenderHpMap: Record<string, number> = {};
-    stateRef.current.defTeam.forEach((f) => (defenderHpMap[f.mon.uid] = Math.max(0, Math.round(f.hp))));
+    stateRef.current.defUnits.forEach((u) => {
+      if (!u.mon.isClone) defenderHpMap[u.mon.uid] = Math.max(0, Math.round(u.hp));
+    });
 
     window.setTimeout(() => {
       onComplete({
@@ -115,167 +186,228 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     }, 1350);
   };
 
+  // Real-time Simultaneous Auto-Chess & 1v1 Combat Tick!
   useEffect(() => {
-    const intervalMs = speed === 2 ? 440 : 840;
+    const tickMs = speed === 2 ? 120 : 210;
     const timer = window.setInterval(() => {
       const st = stateRef.current;
       if (st.done) return;
+      st.tick += 1;
 
-      const aliveAtk = st.atkTeam.filter((f) => f.hp > 0);
-      const aliveDef = st.defTeam.filter((f) => f.hp > 0);
+      const aliveAtk = st.atkUnits.filter((u) => u.hp > 0);
+      const aliveDef = st.defUnits.filter((u) => u.hp > 0);
       if (aliveAtk.length === 0) {
         finishBattle('defender');
         return;
       }
-      if (aliveDef.length === 0 && st.shield <= 0) {
+      if (aliveDef.length === 0 && (context.mode !== 'siege' || st.shield <= 0)) {
         finishBattle('attacker');
         return;
       }
 
-      const isLeftTurn = st.turn % 2 === 0;
-      st.turn += 1;
-      const fxId = Date.now();
+      // Reset transient anims
+      st.atkUnits.forEach((u) => {
+        u.lunging = false;
+        u.hitFlash = false;
+      });
+      st.defUnits.forEach((u) => {
+        u.lunging = false;
+        u.hitFlash = false;
+      });
 
-      if (isLeftTurn) {
-        const actor = aliveAtk[0];
-        const isUlt = actor.charge >= 100;
-        const asp = POKEMON_BY_ID[actor.mon.speciesId];
-        const moves = MOVE_NAMES[asp.type] || MOVE_NAMES.normal;
-        const moveName = moves[isUlt ? 0 : Math.floor(Math.random() * moves.length)];
-        const typeColor = TYPE_META[asp.type].color;
+      const newProjs: ProjectileFx[] = [];
 
-        setLungeSide('left');
-        setHitSide('right');
-        setBeam({ dir: 'right', color: typeColor, id: fxId });
-        if (isUlt) setArenaShake(true);
-        window.setTimeout(() => {
-          setLungeSide(null);
-          setHitSide(null);
-          setBeam(null);
-          setArenaShake(false);
-        }, 360);
-
-        if (isUlt) {
-          actor.charge = 0;
-          sfx.playUltimate();
+      // Periodic Hotspring Gym Heal (+8% HP every 12 ticks) & Leftovers equipment (+6% HP every 10 ticks)
+      if (context.gymSpec === 'hotspring' && st.tick % 12 === 0) {
+        for (const d of aliveDef) {
+          const heal = Math.max(8, Math.round(d.maxHp * 0.08));
+          d.hp = Math.min(d.maxHp, d.hp + heal);
+          d.lastDmg = { val: heal, se: false, heal: true, id: fxSeqRef.current++ };
         }
-
-        if (context.mode === 'siege' && st.shield > 0) {
-          const shieldHit = Math.round((isUlt ? 75 : 40) * (1 + atkBonds.totalAtkBonus));
-          st.shield = Math.max(0, st.shield - shieldHit);
-          setShield(st.shield);
+      }
+      if (st.tick % 10 === 0) {
+        for (const u of [...aliveAtk, ...aliveDef]) {
+          if (u.mon.equippedItem === 'leftovers') {
+            const heal = Math.max(6, Math.round(u.maxHp * 0.06));
+            u.hp = Math.min(u.maxHp, u.hp + heal);
+            u.lastDmg = { val: heal, se: false, heal: true, id: fxSeqRef.current++ };
+          }
         }
-
-        const target = aliveDef[0];
-        if (target) {
-          const { dmg, superEffective, crit } = computeAttackDamage(
-            actor.mon,
-            target.mon,
-            attacker.trainerId,
-            defender ? defender.trainerId : 'boss',
-            atkBonds.totalAtkBonus + (attacker.trainerId === 'red' ? Math.min(0.2, attacker.winStreak * 0.05) : 0),
-            defBonds.totalDefBonus,
-            isUlt,
-          );
-          target.hp = Math.max(0, target.hp - dmg);
-          if (!isUlt) actor.charge = Math.min(100, actor.charge + 36);
-          sfx.playHit(superEffective);
-          setDmgPop({ side: 'right', val: dmg, se: superEffective, id: fxId });
-          setBanner({
-            text: moveName,
-            sub: superEffective ? '效果絕佳！' : crit ? '擊中要害！' : undefined,
-            color: typeColor,
-            id: fxId,
-          });
-        } else if (st.shield <= 0) {
-          finishBattle('attacker');
-          return;
-        }
-      } else {
-        const actor = aliveDef[0];
-        const target = aliveAtk[0];
-        if (!actor || !target) return;
-        const isUlt = actor.charge >= 100;
-        const asp = POKEMON_BY_ID[actor.mon.speciesId];
-        const moves = MOVE_NAMES[asp.type] || MOVE_NAMES.normal;
-        const moveName = moves[isUlt ? 0 : Math.floor(Math.random() * moves.length)];
-        const typeColor = TYPE_META[asp.type].color;
-
-        setLungeSide('right');
-        setHitSide('left');
-        setBeam({ dir: 'left', color: typeColor, id: fxId });
-        if (isUlt) setArenaShake(true);
-        window.setTimeout(() => {
-          setLungeSide(null);
-          setHitSide(null);
-          setBeam(null);
-          setArenaShake(false);
-        }, 360);
-
-        if (isUlt) {
-          actor.charge = 0;
-          sfx.playUltimate();
-        }
-        const { dmg, superEffective } = computeAttackDamage(
-          actor.mon,
-          target.mon,
-          defender ? defender.trainerId : 'boss',
-          attacker.trainerId,
-          defBonds.totalAtkBonus,
-          atkBonds.totalDefBonus,
-          isUlt,
-        );
-        target.hp = Math.max(0, target.hp - dmg);
-        if (!isUlt) actor.charge = Math.min(100, actor.charge + 33);
-        sfx.playHit(superEffective);
-        setDmgPop({ side: 'left', val: dmg, se: superEffective, id: fxId });
-        setBanner({
-          text: moveName,
-          sub: superEffective ? '效果絕佳！' : undefined,
-          color: '#E11D48',
-          id: fxId,
-        });
       }
 
-      setAtkTeam([...st.atkTeam]);
-      setDefTeam([...st.defTeam]);
+      // Advance cooldowns & fire simultaneous attacks!
+      const allFighters = isAutoChess
+        ? [...aliveAtk, ...aliveDef]
+        : [aliveAtk[0], aliveDef[0]].filter(Boolean);
 
-      if (!st.atkTeam.some((f) => f.hp > 0)) finishBattle('defender');
-      else if (!st.defTeam.some((f) => f.hp > 0) && st.shield <= 0) finishBattle('attacker');
-    }, intervalMs);
+      for (const actor of allFighters) {
+        if (actor.hp <= 0) continue;
+        actor.cd -= 1;
+        if (actor.cd > 0) continue;
+        actor.cd = actor.cdMax;
+
+        const enemies = actor.side === 'atk'
+          ? st.defUnits.filter((u) => u.hp > 0)
+          : st.atkUnits.filter((u) => u.hp > 0);
+        const target = enemies[0]; // Focus frontline first!
+        const asp = POKEMON_BY_ID[actor.mon.speciesId];
+        const typeColor = TYPE_META[asp.type].color;
+        const isUlt = actor.charge >= 100;
+
+        actor.lunging = true;
+        if (isUlt) {
+          actor.charge = 0;
+          const moves = MOVE_NAMES[asp.type] || MOVE_NAMES.normal;
+          setUltBanner({ text: `${asp.name}・${moves[0]}`, color: typeColor, id: fxSeqRef.current++ });
+          setArenaShake(true);
+          sfx.playUltimate();
+          window.setTimeout(() => setArenaShake(false), 260);
+        } else {
+          actor.charge = Math.min(100, actor.charge + 30);
+        }
+
+        if (actor.side === 'atk') {
+          // Attack Gym Shield first in Siege!
+          if (context.mode === 'siege' && st.shield > 0) {
+            const shieldDmg = Math.round((isUlt ? 55 : 26) * (1 + atkBonds.totalAtkBonus) * atkBuffDmg);
+            st.shield = Math.max(0, st.shield - shieldDmg);
+            setShield(st.shield);
+          }
+          if (target) {
+            const rawHit = computeAttackDamage(
+              actor.mon,
+              target.mon,
+              attacker.trainerId,
+              defender ? defender.trainerId : 'boss',
+              atkBonds.totalAtkBonus + (attacker.trainerId === 'red' ? Math.min(0.15, attacker.winStreak * 0.05) : 0),
+              defBonds.totalDefBonus,
+              isUlt,
+              { atkDmgMult: atkBuffDmg, critBonus: atkBuffCrit, defMult: gymDefMult },
+            );
+            // Active Gym Energy Shield absorbs 40% of damage!
+            const finalDmg =
+              context.mode === 'siege' && st.shield > 0
+                ? Math.max(5, Math.round(rawHit.dmg * 0.6))
+                : rawHit.dmg;
+            let nextHp = target.hp - finalDmg;
+            // Focus Sash saves from lethal hit once!
+            if (nextHp <= 0 && target.mon.equippedItem === 'focusSash' && !target.sashUsed) {
+              target.sashUsed = true;
+              nextHp = 1;
+            }
+            target.hp = Math.max(0, nextHp);
+            target.hitFlash = true;
+            target.lastDmg = { val: finalDmg, se: rawHit.superEffective, id: fxSeqRef.current++ };
+            sfx.playHit(rawHit.superEffective);
+
+            const from = isAutoChess ? ATK_SLOTS[actor.slot % 3] : { x: 28, y: 65 };
+            const to = isAutoChess ? DEF_SLOTS[target.slot % 3] : { x: 72, y: 65 };
+            newProjs.push({
+              id: fxSeqRef.current++,
+              fromX: from.x,
+              fromY: from.y,
+              toX: to.x,
+              toY: to.y,
+              color: typeColor,
+              isUlt,
+            });
+          }
+        } else if (target) {
+          const rawHit = computeAttackDamage(
+            actor.mon,
+            target.mon,
+            defender ? defender.trainerId : 'boss',
+            attacker.trainerId,
+            defBonds.totalAtkBonus,
+            atkBonds.totalDefBonus,
+            isUlt,
+            { atkDmgMult: dojoAtkMult },
+          );
+          let nextHp = target.hp - rawHit.dmg;
+          if (nextHp <= 0 && target.mon.equippedItem === 'focusSash' && !target.sashUsed) {
+            target.sashUsed = true;
+            nextHp = 1;
+          }
+          target.hp = Math.max(0, nextHp);
+          target.hitFlash = true;
+          target.lastDmg = { val: rawHit.dmg, se: rawHit.superEffective, id: fxSeqRef.current++ };
+          sfx.playHit(rawHit.superEffective);
+
+          const from = isAutoChess ? DEF_SLOTS[actor.slot % 3] : { x: 72, y: 65 };
+          const to = isAutoChess ? ATK_SLOTS[target.slot % 3] : { x: 28, y: 65 };
+          newProjs.push({
+            id: fxSeqRef.current++,
+            fromX: from.x,
+            fromY: from.y,
+            toX: to.x,
+            toY: to.y,
+            color: typeColor,
+            isUlt,
+          });
+        }
+      }
+
+      if (newProjs.length > 0) {
+        setProjectiles(newProjs);
+        window.setTimeout(() => setProjectiles([]), 190);
+      }
+
+      setAtkUnits([...st.atkUnits]);
+      setDefUnits([...st.defUnits]);
+
+      if (!st.atkUnits.some((u) => u.hp > 0)) finishBattle('defender');
+      else if (!st.defUnits.some((u) => u.hp > 0) && (context.mode !== 'siege' || st.shield <= 0)) {
+        finishBattle('attacker');
+      }
+    }, tickMs);
 
     return () => window.clearInterval(timer);
-  }, [speed, attacker.trainerId, attacker.winStreak, defender, atkBonds, defBonds, context.mode]);
+  }, [
+    speed,
+    isAutoChess,
+    attacker.trainerId,
+    attacker.winStreak,
+    defender,
+    atkBonds,
+    defBonds,
+    context.mode,
+    context.gymSpec,
+    gymDefMult,
+    dojoAtkMult,
+    atkBuffDmg,
+    atkBuffCrit,
+  ]);
 
   const handleCheer = () => {
     if (finished) return;
     sfx.playCheer();
     setCheerCount((c) => c + 1);
-    const boost = attacker.trainerId === 'ash' ? 28 : 20;
-    const alive = stateRef.current.atkTeam.find((f) => f.hp > 0);
-    if (alive) {
-      alive.charge = Math.min(100, alive.charge + boost);
-      setAtkTeam([...stateRef.current.atkTeam]);
-    }
+    const boost = attacker.trainerId === 'ash' ? 28 : 18;
+    stateRef.current.atkUnits.forEach((u) => {
+      if (u.hp > 0) u.charge = Math.min(100, u.charge + boost);
+    });
+    setAtkUnits([...stateRef.current.atkUnits]);
   };
 
   const handleSkip = () => {
     const st = stateRef.current;
     if (st.done) return;
     let safety = 0;
-    while (safety < 80) {
+    while (safety < 120) {
       safety++;
-      const a = st.atkTeam.find((f) => f.hp > 0);
-      const d = st.defTeam.find((f) => f.hp > 0);
+      const a = st.atkUnits.find((u) => u.hp > 0);
+      const d = st.defUnits.find((u) => u.hp > 0);
       if (!a) {
         finishBattle('defender');
         return;
       }
-      if (!d && st.shield <= 0) {
+      if (!d && (context.mode !== 'siege' || st.shield <= 0)) {
         finishBattle('attacker');
         return;
       }
-      if (context.mode === 'siege' && st.shield > 0) st.shield = Math.max(0, st.shield - 48);
+      if (context.mode === 'siege' && st.shield > 0) {
+        st.shield = Math.max(0, st.shield - 34);
+      }
       if (d) {
         const hit = computeAttackDamage(
           a.mon,
@@ -285,11 +417,13 @@ export const BattleModal: React.FC<BattleModalProps> = ({
           atkBonds.totalAtkBonus,
           defBonds.totalDefBonus,
           safety % 3 === 0,
+          { atkDmgMult: atkBuffDmg, critBonus: atkBuffCrit, defMult: gymDefMult },
         );
-        d.hp = Math.max(0, d.hp - hit.dmg);
+        const finalDmg = context.mode === 'siege' && st.shield > 0 ? Math.round(hit.dmg * 0.6) : hit.dmg;
+        d.hp = Math.max(0, d.hp - finalDmg);
       }
-      const d2 = st.defTeam.find((f) => f.hp > 0);
-      if (!d2 && st.shield <= 0) {
+      const d2 = st.defUnits.find((u) => u.hp > 0);
+      if (!d2 && (context.mode !== 'siege' || st.shield <= 0)) {
         finishBattle('attacker');
         return;
       }
@@ -299,311 +433,345 @@ export const BattleModal: React.FC<BattleModalProps> = ({
           a.mon,
           defender ? defender.trainerId : 'boss',
           attacker.trainerId,
-          defBonds.totalDefBonus,
+          defBonds.totalAtkBonus,
           atkBonds.totalDefBonus,
           safety % 3 === 0,
+          { atkDmgMult: dojoAtkMult },
         );
         a.hp = Math.max(0, a.hp - ret.dmg);
       }
     }
-    finishBattle(st.atkTeam.some((f) => f.hp > 0) ? 'attacker' : 'defender');
+    finishBattle(st.atkUnits.some((u) => u.hp > 0) ? 'attacker' : 'defender');
   };
 
-  const activeAtk = atkTeam.find((f) => f.hp > 0) || atkTeam[0];
-  const activeDef = defTeam.find((f) => f.hp > 0) || defTeam[0];
-  const atkSp = activeAtk ? POKEMON_BY_ID[activeAtk.mon.speciesId] : null;
-  const defSp = activeDef ? POKEMON_BY_ID[activeDef.mon.speciesId] : null;
+  const renderChessUnit = (u: UnitRuntime) => {
+    const sp = POKEMON_BY_ID[u.mon.speciesId];
+    const pos = u.side === 'atk' ? ATK_SLOTS[u.slot % 3] : DEF_SLOTS[u.slot % 3];
+    const dead = u.hp <= 0;
+    const isDef = u.side === 'def';
+    return (
+      <div
+        key={u.mon.uid}
+        className={`absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-150 ${
+          dead ? 'opacity-20 grayscale scale-75' : ''
+        }`}
+        style={{ left: `${pos.x}%`, top: `${pos.y}%`, zIndex: Math.round(pos.y) }}
+      >
+        {/* Unit Floating HP & Charge Bars */}
+        {!dead && (
+          <div className="mb-1 flex flex-col items-center">
+            {u.lastDmg && (
+              <div
+                key={`dmg_${u.lastDmg.id}`}
+                className={`animate-pop-banner n-stroke text-2xl font-black leading-none ${
+                  u.lastDmg.heal
+                    ? 'text-emerald-300'
+                    : u.lastDmg.se
+                      ? 'text-yellow-300'
+                      : 'text-white'
+                }`}
+              >
+                {u.lastDmg.heal ? `+${u.lastDmg.val}` : `-${u.lastDmg.val}`}
+              </div>
+            )}
+            <div className="w-24 rounded-full border-2 border-slate-900 bg-slate-900/90 p-0.5 shadow">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-700">
+                <div
+                  className={`h-full transition-all duration-150 ${
+                    isDef ? 'bg-gradient-to-r from-rose-500 to-red-400' : 'bg-gradient-to-r from-lime-400 to-emerald-500'
+                  }`}
+                  style={{ width: `${Math.round((u.hp / u.maxHp) * 100)}%` }}
+                />
+              </div>
+              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
+                <div
+                  className="h-full bg-amber-300 transition-all duration-150"
+                  style={{ width: `${u.charge}%` }}
+                />
+              </div>
+            </div>
+            <div className="mt-0.5 flex items-center gap-1 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-black text-white">
+              <span>{sp.name}</span>
+              {u.mon.isClone && <span className="text-cyan-300">分身60%</span>}
+            </div>
+          </div>
+        )}
+
+        {/* Animated Sprite (Hologram Cyan Filter if 60% Clone!) */}
+        <div
+          className={`${
+            u.lunging ? (isDef ? 'animate-lunge-left' : 'animate-lunge-right') : ''
+          } ${u.hitFlash ? 'animate-hit' : ''}`}
+        >
+          <img
+            src={getPokemonArt(u.mon.speciesId)}
+            alt={sp.name}
+            className={`h-32 w-32 object-contain drop-shadow-[0_12px_12px_rgba(0,0,0,0.5)] ${
+              isDef ? '-scale-x-100' : ''
+            } ${u.mon.isClone ? 'hologram-clone' : ''}`}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const activeAtk = atkUnits.find((u) => u.hp > 0) || atkUnits[0];
+  const activeDef = defUnits.find((u) => u.hp > 0) || defUnits[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 sm:p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-xs">
       <div
-        className={`relative w-full max-w-5xl overflow-hidden rounded-3xl border-4 border-white shadow-[0_20px_60px_rgba(0,0,0,0.7)] ${
+        className={`relative w-full max-w-5xl overflow-hidden rounded-3xl border-4 border-slate-900 shadow-[10px_10px_0_#0f172a] ${
           arenaShake ? 'animate-arena-shake' : ''
         }`}
       >
-        {/* High-Energy Anime Battle Arena (matching Reference Concept #7!) */}
         <div
-          className="relative h-[530px] w-full bg-cover bg-center overflow-hidden"
+          className="relative h-[560px] w-full bg-cover bg-center overflow-hidden"
           style={{
-            backgroundImage: `url('./assets/bg/${context.mode === 'boss' ? 'arena-cave.webp' : 'arena-grass.webp'}')`,
+            backgroundImage: `url('./assets/bg/${
+              isAutoChess ? 'arena-autochess.jpg' : 'arena-grass.webp'
+            }')`,
           }}
         >
-          {/* Top-Left & Top-Right Anime Trainer Framing Cut-Ins! */}
-          <img
-            src={TRAINER_BY_ID[attacker.trainerId].portrait}
-            alt={attacker.name}
-            className="pointer-events-none absolute left-3 top-14 h-36 w-36 rounded-3xl border-4 border-white object-cover shadow-2xl opacity-95"
-            style={{ borderColor: attacker.color }}
-          />
-          {defender ? (
+          {/* Top Manga Speedline Trainer Cut-Ins */}
+          <div className="absolute left-3 top-3 z-20 flex items-center gap-2.5 rounded-2xl border-4 border-slate-900 bg-white/95 pr-4 pl-1.5 py-1.5 shadow-[4px_4px_0_#0f172a]">
             <img
-              src={TRAINER_BY_ID[defender.trainerId].portrait}
-              alt={defender.name}
-              className="pointer-events-none absolute right-3 top-14 h-36 w-36 rounded-3xl border-4 border-white object-cover shadow-2xl opacity-95"
-              style={{ borderColor: defender.color }}
+              src={TRAINER_BY_ID[attacker.trainerId].portrait}
+              alt={attacker.name}
+              className="h-14 w-14 rounded-xl border-3 object-cover"
+              style={{ borderColor: attacker.color }}
             />
-          ) : (
-            <div className="pointer-events-none absolute right-3 top-14 flex h-36 w-36 items-center justify-center rounded-3xl border-4 border-amber-300 bg-purple-950/90 text-6xl shadow-2xl">
-              👑
-            </div>
-          )}
-
-          {/* Top Broadcast Skewed Battle HUD Bars */}
-          <div className="absolute inset-x-4 top-3 z-20 flex items-start justify-between gap-4">
-            {/* Left Fighter Skewed Bar */}
-            {activeAtk && atkSp && (
-              <div className="n-skew flex-1 max-w-[350px] rounded-2xl border-3 border-white bg-slate-900/90 px-4 py-2.5 shadow-xl">
-                <div className="n-unskew flex items-center justify-between text-white">
-                  <span className="text-xl font-black">{atkSp.name}</span>
-                  <span className="flex items-center gap-2 text-sm font-black text-amber-300">
-                    <span>CP {calcPokemonCP(activeAtk.mon, attacker.trainerId)}</span>
-                    <span>Lv.{activeAtk.mon.level}</span>
+            <div>
+              <div className="text-base font-black text-slate-900">{attacker.name}</div>
+              <div className="flex flex-wrap gap-1 mt-0.5">
+                {atkBonds.activeBonds.slice(0, 2).map((b) => (
+                  <span
+                    key={b.bond.id}
+                    className="rounded-full px-2 py-0.5 text-[10px] font-black text-white"
+                    style={{ background: b.bond.color }}
+                  >
+                    {b.bond.icon} {b.bond.name}
                   </span>
-                </div>
-                <div className="mt-1.5 h-3.5 w-full overflow-hidden rounded-full bg-slate-700 border border-white/30">
-                  <div
-                    className="h-full bg-gradient-to-r from-lime-400 to-emerald-500 transition-all duration-200"
-                    style={{ width: `${Math.round((activeAtk.hp / activeAtk.maxHp) * 100)}%` }}
-                  />
-                </div>
-                <div className="n-unskew mt-1.5 flex items-center justify-between text-xs font-black">
-                  <span className="flex items-center gap-1 text-yellow-300">
-                    <EnergyIcon className="w-4 h-4" />
-                    <span className="flex gap-0.5">
-                      {[0, 1, 2, 3, 4].map((seg) => (
-                        <span
-                          key={seg}
-                          className={`h-2.5 w-5 rounded-xs ${
-                            activeAtk.charge >= (seg + 1) * 20 ? 'bg-yellow-300' : 'bg-slate-600'
-                          }`}
-                        />
-                      ))}
-                    </span>
-                  </span>
-                  <span className="text-white/95">
-                    {activeAtk.hp}/{activeAtk.maxHp}
-                  </span>
-                </div>
+                ))}
               </div>
-            )}
-
-            {/* Center Mode Tag + Speed + SKIP + Gym Shield */}
-            <div className="flex flex-col items-center gap-1.5">
-              {context.mode === 'clash' && (
-                <div className="rounded-full border-2 border-white bg-gradient-to-r from-amber-500 to-rose-600 px-4 py-0.5 text-sm font-black text-white shadow">
-                  ⚔️ 狹路相逢 1v1！
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
-                  className="n-btn rounded-xl bg-amber-400 px-3.5 py-1.5 text-sm font-black text-slate-900 cursor-pointer"
-                >
-                  {speed === 2 ? '2×' : '1×'}
-                </button>
-                <button
-                  onClick={handleSkip}
-                  disabled={Boolean(finished)}
-                  className="n-btn rounded-xl bg-slate-900 px-4 py-1.5 text-sm font-black text-white cursor-pointer"
-                >
-                  SKIP ▶▶
-                </button>
-              </div>
-              {context.mode === 'siege' && (
-                <div className="flex items-center gap-1.5 rounded-full border-2 border-amber-300 bg-slate-900/90 px-3.5 py-1 text-sm font-black text-amber-300 shadow">
-                  <ShieldIcon className="w-4 h-4" />
-                  <div className="h-3 w-24 overflow-hidden rounded-full bg-slate-700">
-                    <div
-                      className="h-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all"
-                      style={{ width: `${Math.round((shield / maxShield) * 100)}%` }}
-                    />
-                  </div>
-                  <span>{shield}</span>
-                </div>
-              )}
             </div>
+          </div>
 
-            {/* Right Fighter Skewed Bar */}
-            {activeDef && defSp && (
-              <div className="n-skew flex-1 max-w-[350px] rounded-2xl border-3 border-white bg-slate-900/90 px-4 py-2.5 shadow-xl">
-                <div className="n-unskew flex items-center justify-between text-white">
-                  <span className="text-xl font-black">{defSp.name}</span>
-                  <span className="flex items-center gap-2 text-sm font-black text-rose-300">
-                    <span>CP {calcPokemonCP(activeDef.mon, defender?.trainerId)}</span>
-                    <span>Lv.{activeDef.mon.level}</span>
+          <div className="absolute right-3 top-3 z-20 flex items-center gap-2.5 rounded-2xl border-4 border-slate-900 bg-white/95 pl-4 pr-1.5 py-1.5 shadow-[4px_4px_0_#0f172a]">
+            <div className="text-right">
+              <div className="text-base font-black text-slate-900">
+                {defender ? defender.name : '👑 終極魔王'}
+              </div>
+              <div className="flex flex-wrap justify-end gap-1 mt-0.5">
+                {context.gymLevel && isAutoChess && (
+                  <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-white">
+                    🏟️ Lv.{context.gymLevel} 防+{Math.round((gymDefMult - 1) * 100)}%
                   </span>
-                </div>
-                <div className="mt-1.5 h-3.5 w-full overflow-hidden rounded-full bg-slate-700 border border-white/30">
-                  <div
-                    className="h-full bg-gradient-to-r from-rose-500 to-red-500 transition-all duration-200"
-                    style={{ width: `${Math.round((activeDef.hp / activeDef.maxHp) * 100)}%` }}
-                  />
-                </div>
-                <div className="n-unskew mt-1.5 flex items-center justify-between text-xs font-black">
-                  <span className="text-white/95">
-                    {activeDef.hp}/{activeDef.maxHp}
+                )}
+                {context.gymSpec === 'dojo' && (
+                  <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-black text-white">
+                    🏋️ 攻+18%
                   </span>
-                  <span className="flex gap-0.5">
-                    {[0, 1, 2, 3, 4].map((seg) => (
-                      <span
-                        key={seg}
-                        className={`h-2.5 w-5 rounded-xs ${
-                          activeDef.charge >= (seg + 1) * 20 ? 'bg-purple-400' : 'bg-slate-600'
-                        }`}
-                      />
-                    ))}
+                )}
+                {context.gymSpec === 'hotspring' && (
+                  <span className="rounded-full bg-pink-500 px-2 py-0.5 text-[10px] font-black text-white">
+                    ♨️ 持續回血
                   </span>
-                </div>
+                )}
+              </div>
+            </div>
+            {defender ? (
+              <img
+                src={TRAINER_BY_ID[defender.trainerId].portrait}
+                alt={defender.name}
+                className="h-14 w-14 rounded-xl border-3 object-cover"
+                style={{ borderColor: defender.color }}
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-xl border-3 border-amber-400 bg-purple-950 text-3xl">
+                👑
               </div>
             )}
           </div>
 
-          {/* Glowing Team Medallions + Bond Ribbons under Trainers */}
-          <div className="absolute left-4 top-[210px] z-10 flex flex-col gap-1.5">
-            <div className="flex items-center gap-1 rounded-full border-2 border-white bg-white/90 px-2 py-1 shadow-lg">
-              {atkTeam.map((f) => (
-                <div
-                  key={f.mon.uid}
-                  className={`h-9 w-9 rounded-full border-2 p-0.5 ${
-                    f.hp <= 0 ? 'opacity-30 grayscale border-slate-400' : 'border-amber-400 bg-amber-50'
-                  }`}
-                >
-                  <img src={getPokemonArt(f.mon.speciesId)} alt="" className="h-full w-full object-contain" />
-                </div>
-              ))}
-            </div>
-            {atkBonds.activeBonds.slice(0, 3).map((b) => (
-              <span
-                key={b.bond.id}
-                className="w-fit rounded-full border-2 border-white px-2.5 py-0.5 text-[11px] font-black text-white shadow"
-                style={{ background: b.bond.color }}
-              >
-                {b.bond.icon} {b.bond.name}
+          {/* Top-Center Mode Badge + Speed + SKIP + Siege Shield Bar */}
+          <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex flex-col items-center gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border-3 border-slate-900 bg-amber-400 px-3.5 py-1 text-sm font-black text-slate-950 shadow">
+                {context.mode === 'siege'
+                  ? '🏰 自走棋攻館戰'
+                  : context.mode === 'team'
+                    ? '⚡ 3v3 自走棋團戰'
+                    : context.mode === 'boss'
+                      ? '👑 終極魔王戰'
+                      : context.mode === 'clash'
+                        ? '⚔️ 狹路相逢 1v1'
+                        : '⚔️ 單挑 1v1'}
               </span>
-            ))}
+              <button
+                onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+                className="n-btn rounded-xl bg-white px-3 py-1 text-sm font-black text-slate-900 cursor-pointer"
+              >
+                {speed === 2 ? '2×' : '1×'}
+              </button>
+              <button
+                onClick={handleSkip}
+                disabled={Boolean(finished)}
+                className="n-btn rounded-xl bg-slate-900 px-3.5 py-1 text-sm font-black text-white cursor-pointer"
+              >
+                SKIP ▶▶
+              </button>
+            </div>
+
+            {context.mode === 'siege' && (
+              <div className="flex items-center gap-2 rounded-full border-3 border-slate-900 bg-sky-950/95 px-4 py-1 text-sm font-black text-cyan-300 shadow-xl">
+                <ShieldIcon className="w-5 h-5" />
+                <span>道館護盾</span>
+                <div className="h-3.5 w-32 overflow-hidden rounded-full border border-cyan-300 bg-slate-800">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-400 to-sky-300 transition-all duration-150"
+                    style={{ width: `${Math.round((shield / maxShield) * 100)}%` }}
+                  />
+                </div>
+                <span>{shield}</span>
+              </div>
+            )}
           </div>
 
-          <div className="absolute right-4 top-[210px] z-10 flex flex-col items-end gap-1.5">
-            <div className="flex items-center gap-1 rounded-full border-2 border-white bg-white/90 px-2 py-1 shadow-lg">
-              {defTeam.map((f) => (
-                <div
-                  key={f.mon.uid}
-                  className={`h-9 w-9 rounded-full border-2 p-0.5 ${
-                    f.hp <= 0 ? 'opacity-30 grayscale border-slate-400' : 'border-rose-400 bg-rose-50'
-                  }`}
-                >
-                  <img src={getPokemonArt(f.mon.speciesId)} alt="" className="h-full w-full object-contain" />
-                </div>
-              ))}
-            </div>
-            {defBonds.activeBonds.slice(0, 3).map((b) => (
-              <span
-                key={b.bond.id}
-                className="w-fit rounded-full border-2 border-white px-2.5 py-0.5 text-[11px] font-black text-white shadow"
-                style={{ background: b.bond.color }}
-              >
-                {b.bond.icon} {b.bond.name}
-              </span>
-            ))}
-          </div>
-
-          {/* Dramatic Skewed Comic Move Cut-In Banner */}
-          {banner && !finished && (
+          {/* Dramatic Comic Ultimate Cut-In Banner */}
+          {ultBanner && !finished && (
             <div
-              key={`banner_${banner.id}`}
-              className="animate-pop-banner absolute left-1/2 top-[24%] z-30 -translate-x-1/2"
+              key={`ult_${ultBanner.id}`}
+              className="animate-pop-banner pointer-events-none absolute left-1/2 top-[19%] z-30 -translate-x-1/2"
             >
               <div
-                className="n-skew rounded-2xl border-4 border-white px-7 py-2 shadow-[0_10px_25px_rgba(0,0,0,0.45)]"
-                style={{ background: `linear-gradient(135deg, ${banner.color}, #f59e0b)` }}
+                className="n-skew rounded-2xl border-4 border-slate-900 px-7 py-1.5 shadow-[5px_5px_0_#0f172a]"
+                style={{ background: `linear-gradient(135deg, ${ultBanner.color}, #f59e0b)` }}
               >
-                <div className="n-unskew n-stroke text-2xl font-black tracking-wider text-white">
-                  {banner.text}
+                <div className="n-unskew n-stroke text-2xl font-black text-white whitespace-nowrap">
+                  {ultBanner.text}
                 </div>
               </div>
-              {banner.sub && (
-                <div className="n-skew mx-auto -mt-2 w-fit rounded-lg border-2 border-white bg-slate-900 px-3 py-0.5 text-xs font-black text-yellow-300 shadow">
-                  <span className="n-unskew block">{banner.sub}</span>
-                </div>
-              )}
             </div>
           )}
 
-          {/* Elemental Energy Beam VFX Shooting Across Arena! */}
-          {beam && (
+          {/* Glowing Hexagonal Gym Energy Shield Wall on Right Side during Siege! */}
+          {isAutoChess && context.mode === 'siege' && shield > 0 && (
             <div
-              key={`beam_${beam.id}`}
-              className={`pointer-events-none absolute left-[28%] right-[28%] bottom-[170px] z-20 h-7 rounded-full blur-[1px] ${
-                beam.dir === 'right' ? 'animate-beam-right' : 'animate-beam-left'
-              }`}
-              style={{
-                background: `linear-gradient(90deg, ${beam.color}, #ffffff, #fef08a)`,
-                boxShadow: `0 0 28px ${beam.color}, 0 0 12px #ffffff`,
-              }}
+              className="pointer-events-none absolute top-[26%] bottom-[12%] left-[52%] z-20 w-7 rounded-full border-4 border-cyan-200 bg-cyan-400/35 shadow-[0_0_32px_#22d3ee]"
+              style={{ opacity: Math.max(0.3, shield / maxShield) }}
             />
           )}
 
-          {/* Active Pokémon Center Arena Stage */}
-          <div className="absolute inset-x-0 bottom-20 flex items-end justify-around px-16">
-            {/* Left Fighter */}
-            {activeAtk && atkSp && (
-              <div className="relative flex flex-col items-center">
-                {dmgPop && dmgPop.side === 'left' && (
-                  <div
-                    key={dmgPop.id}
-                    className="animate-pop-banner n-stroke absolute -top-10 z-30 text-4xl font-black text-rose-400"
-                  >
-                    -{dmgPop.val}
-                  </div>
-                )}
-                <div
-                  className={`${lungeSide === 'left' ? 'animate-lunge-right' : ''} ${hitSide === 'left' ? 'animate-hit' : ''}`}
-                >
-                  <img
-                    src={getPokemonArt(activeAtk.mon.speciesId)}
-                    alt={atkSp.name}
-                    className="h-52 w-52 object-contain drop-shadow-[0_18px_18px_rgba(0,0,0,0.5)]"
-                  />
-                </div>
-              </div>
-            )}
+          {/* Simultaneous Auto-Chess SVG Laser / Projectile Layer */}
+          <svg className="pointer-events-none absolute inset-0 z-25 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {projectiles.map((p) => (
+              <line
+                key={`proj_${p.id}`}
+                x1={p.fromX}
+                y1={p.fromY}
+                x2={p.toX}
+                y2={p.toY}
+                stroke={p.color}
+                strokeWidth={p.isUlt ? 2.6 : 1.3}
+                strokeLinecap="round"
+                opacity="0.92"
+              />
+            ))}
+          </svg>
 
-            {/* Right Fighter */}
-            {activeDef && defSp && (
-              <div className="relative flex flex-col items-center">
-                {dmgPop && dmgPop.side === 'right' && (
-                  <div
-                    key={dmgPop.id}
-                    className={`animate-pop-banner n-stroke absolute -top-10 z-30 text-4xl font-black ${
-                      dmgPop.se ? 'text-yellow-300' : 'text-white'
-                    }`}
-                  >
-                    -{dmgPop.val}
+          {/* ===== STAGE CONTENT: 3v3 SIMULTANEOUS AUTO-CHESS vs 1v1 SHOWDOWN ===== */}
+          {isAutoChess ? (
+            <>
+              {atkUnits.map((u) => renderChessUnit(u))}
+              {defUnits.map((u) => renderChessUnit(u))}
+            </>
+          ) : (
+            <div className="absolute inset-x-0 bottom-20 flex items-end justify-around px-16">
+              {activeAtk && (() => {
+                const sp = POKEMON_BY_ID[activeAtk.mon.speciesId];
+                return (
+                  <div className="relative flex flex-col items-center">
+                    {activeAtk.lastDmg && (
+                      <div
+                        key={`d1_${activeAtk.lastDmg.id}`}
+                        className="animate-pop-banner n-stroke absolute -top-12 z-30 text-4xl font-black text-rose-400"
+                      >
+                        -{activeAtk.lastDmg.val}
+                      </div>
+                    )}
+                    <div className="mb-2 w-48 rounded-2xl border-3 border-slate-900 bg-slate-900/90 px-3 py-1.5 text-white">
+                      <div className="flex justify-between text-sm font-black">
+                        <span>{sp.name}</span>
+                        <span className="text-amber-300">CP {calcPokemonCP(activeAtk.mon, attacker.trainerId)}</span>
+                      </div>
+                      <div className="mt-1 h-3 w-full overflow-hidden rounded-full bg-slate-700">
+                        <div
+                          className="h-full bg-emerald-400 transition-all"
+                          style={{ width: `${Math.round((activeAtk.hp / activeAtk.maxHp) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className={`${activeAtk.lunging ? 'animate-lunge-right' : ''} ${activeAtk.hitFlash ? 'animate-hit' : ''}`}>
+                      <img src={getPokemonArt(activeAtk.mon.speciesId)} alt={sp.name} className="h-52 w-52 object-contain drop-shadow-2xl" />
+                    </div>
                   </div>
-                )}
-                <div
-                  className={`${lungeSide === 'right' ? 'animate-lunge-left' : ''} ${hitSide === 'right' ? 'animate-hit' : ''}`}
-                >
-                  <img
-                    src={getPokemonArt(activeDef.mon.speciesId)}
-                    alt={defSp.name}
-                    className="h-52 w-52 object-contain drop-shadow-[0_18px_18px_rgba(0,0,0,0.5)] -scale-x-100"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
+                );
+              })()}
 
-          {/* Tactile Glossy Pink-Gold CHEER Button */}
+              {activeDef && (() => {
+                const sp = POKEMON_BY_ID[activeDef.mon.speciesId];
+                return (
+                  <div className="relative flex flex-col items-center">
+                    {activeDef.lastDmg && (
+                      <div
+                        key={`d2_${activeDef.lastDmg.id}`}
+                        className={`animate-pop-banner n-stroke absolute -top-12 z-30 text-4xl font-black ${
+                          activeDef.lastDmg.se ? 'text-yellow-300' : 'text-white'
+                        }`}
+                      >
+                        -{activeDef.lastDmg.val}
+                      </div>
+                    )}
+                    <div className="mb-2 w-48 rounded-2xl border-3 border-slate-900 bg-slate-900/90 px-3 py-1.5 text-white">
+                      <div className="flex justify-between text-sm font-black">
+                        <span>{sp.name}{activeDef.mon.isClone ? '(分身)' : ''}</span>
+                        <span className="text-rose-300">CP {calcPokemonCP(activeDef.mon, defender?.trainerId)}</span>
+                      </div>
+                      <div className="mt-1 h-3 w-full overflow-hidden rounded-full bg-slate-700">
+                        <div
+                          className="h-full bg-rose-500 transition-all"
+                          style={{ width: `${Math.round((activeDef.hp / activeDef.maxHp) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className={`${activeDef.lunging ? 'animate-lunge-left' : ''} ${activeDef.hitFlash ? 'animate-hit' : ''}`}>
+                      <img
+                        src={getPokemonArt(activeDef.mon.speciesId)}
+                        alt={sp.name}
+                        className={`h-52 w-52 object-contain drop-shadow-2xl -scale-x-100 ${
+                          activeDef.mon.isClone ? 'hologram-clone' : ''
+                        }`}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Properly Positioned Bottom-Right CHEER! Button (Fixed Bug!) */}
           {!finished && attacker.isHuman && (
             <button
               onClick={handleCheer}
-              className="n-btn absolute bottom-5 right-6 z-30 flex items-center gap-2.5 rounded-3xl border-4 border-white bg-gradient-to-b from-pink-400 via-rose-500 to-rose-600 px-7 py-3 text-white shadow-2xl cursor-pointer"
+              className="n-btn absolute bottom-4 right-5 z-30 flex items-center gap-2.5 rounded-3xl border-4 border-slate-900 bg-gradient-to-b from-pink-400 via-rose-500 to-rose-600 px-6 py-2.5 text-white shadow-2xl cursor-pointer"
             >
               <span className="text-3xl">💖</span>
               <div className="text-left leading-tight">
                 <div className="n-stroke text-2xl font-black">CHEER! 加油</div>
-                <div className="text-xs font-black text-yellow-200">⚡ +{cheerCount}</div>
+                <div className="flex items-center gap-1 text-xs font-black text-yellow-200">
+                  <EnergyIcon className="w-3.5 h-3.5" /> +{cheerCount}
+                </div>
               </div>
             </button>
           )}
@@ -616,7 +784,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                   const cols = ['#FACC15', '#4ADE80', '#38BDF8', '#F472B6', '#FB923C'];
                   return (
                     <div
-                      key={i}
+                      key={`conf_${i}`}
                       className="confetti-drop absolute top-0 h-4 w-3 rounded-xs"
                       style={{
                         left: `${6 + (i * 4.7) % 88}%`,
@@ -627,7 +795,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                   );
                 })}
               <div
-                className={`n-skew rounded-3xl border-4 border-white px-14 py-7 text-center shadow-2xl ${
+                className={`n-skew rounded-3xl border-4 border-slate-900 px-14 py-7 text-center shadow-[8px_8px_0_#0f172a] ${
                   finished === 'attacker'
                     ? 'animate-pop-banner bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500'
                     : 'animate-defeat-drop bg-gradient-to-r from-slate-700 via-slate-800 to-slate-900'

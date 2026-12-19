@@ -26,45 +26,76 @@
   }
 }
 
-/* ===== Authentic Nintendo / Pokémon Switch Tactile Game UI ===== */
+@layer components {
+/* ===== Hand-Drawn Japanese Manga / Nintendo Switch Tactile Game UI ===== */
 .n-stroke {
   text-shadow:
-    -1.5px -1.5px 0 #1e293b,
-    1.5px -1.5px 0 #1e293b,
-    -1.5px 1.5px 0 #1e293b,
-    1.5px 1.5px 0 #1e293b,
-    0 3px 0 rgba(15, 23, 42, 0.45);
+    -2px -2px 0 #0f172a,
+    2px -2px 0 #0f172a,
+    -2px 2px 0 #0f172a,
+    2px 2px 0 #0f172a,
+    0 3.5px 0 rgba(15, 23, 42, 0.55);
 }
 
 .n-stroke-sm {
   text-shadow:
-    -1px -1px 0 rgba(15, 23, 42, 0.85),
-    1px -1px 0 rgba(15, 23, 42, 0.85),
-    -1px 1px 0 rgba(15, 23, 42, 0.85),
-    1px 1px 0 rgba(15, 23, 42, 0.85);
+    -1.2px -1.2px 0 #0f172a,
+    1.2px -1.2px 0 #0f172a,
+    -1.2px 1.2px 0 #0f172a,
+    1.2px 1.2px 0 #0f172a;
 }
 
 .n-hud-pill {
-  background: linear-gradient(180deg, rgba(19, 44, 72, 0.92) 0%, rgba(12, 28, 48, 0.94) 100%);
-  border: 2.5px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  background: linear-gradient(180deg, rgba(19, 44, 72, 0.94) 0%, rgba(12, 28, 48, 0.96) 100%);
+  border: 3px solid #0f172a;
+  box-shadow: 0 4px 0 #0f172a, inset 0 2px 0 rgba(255, 255, 255, 0.25);
 }
 
 .n-plaque {
-  background: linear-gradient(180deg, #fffdf5 0%, #f5ebd4 100%);
-  border: 4px solid #3b2818;
+  background:
+    radial-gradient(rgba(15, 23, 42, 0.045) 1.2px, transparent 1.2px),
+    linear-gradient(180deg, #fffef8 0%, #f7edd4 100%);
+  background-size: 10px 10px, 100% 100%;
+  border: 4px solid #0f172a;
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.45),
+    7px 7px 0 #0f172a,
     inset 0 0 0 3px #f8d882,
     inset 0 4px 0 3px rgba(255, 255, 255, 0.85);
 }
 
+.manga-hud-bar {
+  background:
+    radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+    linear-gradient(180deg, #fffdf4 0%, #f3e4bf 100%);
+  background-size: 8px 8px, 100% 100%;
+  border-top: 4px solid #0f172a;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.manga-slot {
+  border: 3.5px solid #0f172a;
+  box-shadow: 4px 4px 0 #0f172a;
+}
+
+.manga-slot-active {
+  border: 4px solid #0f172a;
+  box-shadow:
+    0 0 0 3px #facc15,
+    5px 5px 0 #0f172a,
+    0 0 24px rgba(250, 204, 21, 0.65);
+}
+
+.hologram-clone {
+  filter: hue-rotate(155deg) saturate(1.45) brightness(1.22) drop-shadow(0 0 10px #22d3ee);
+  opacity: 0.82;
+}
+
 .n-btn {
   position: relative;
-  border: 3px solid #1e293b;
+  border: 3px solid #0f172a;
   transition: transform 0.1s ease, filter 0.1s ease, box-shadow 0.1s ease;
   box-shadow:
-    0 5px 0 #1e293b,
+    0 5px 0 #0f172a,
     inset 0 3px 0 rgba(255, 255, 255, 0.55),
     inset 0 -3px 0 rgba(0, 0, 0, 0.18);
 }
@@ -72,14 +103,14 @@
   transform: translateY(-2px);
   filter: brightness(1.06);
   box-shadow:
-    0 7px 0 #1e293b,
+    0 7px 0 #0f172a,
     inset 0 3px 0 rgba(255, 255, 255, 0.65),
     inset 0 -3px 0 rgba(0, 0, 0, 0.18);
 }
 .n-btn:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow:
-    0 2px 0 #1e293b,
+    0 2px 0 #0f172a,
     inset 0 2px 0 rgba(255, 255, 255, 0.4);
 }
 .n-btn:disabled {
@@ -89,21 +120,21 @@
 }
 
 .n-roll-hex {
-  background: linear-gradient(180deg, #fff176 0%, #ffb300 58%, #f57c00 100%);
-  border: 4px solid #ffffff;
+  background: linear-gradient(180deg, #ff5252 0%, #dc2626 60%, #991b1b 100%);
+  border: 4px solid #0f172a;
   box-shadow:
-    0 7px 0 #b45309,
-    0 12px 24px rgba(0, 0, 0, 0.4),
-    inset 0 4px 0 rgba(255, 255, 255, 0.8);
+    5px 6px 0 #0f172a,
+    inset 0 4px 0 rgba(255, 255, 255, 0.45);
   transition: transform 0.12s ease, filter 0.12s ease;
 }
 .n-roll-hex:hover:not(:disabled) {
   transform: translateY(-3px) scale(1.03);
-  filter: brightness(1.05);
+  filter: brightness(1.08);
 }
 .n-roll-hex:active:not(:disabled) {
   transform: translateY(3px) scale(0.98);
-  box-shadow: 0 2px 0 #b45309, 0 4px 10px rgba(0, 0, 0, 0.35);
+  box-shadow: 2px 2px 0 #0f172a;
+}
 }
 
 /* Skewed anime battle HUD bars */

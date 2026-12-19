@@ -45,6 +45,7 @@ export interface OwnedPokemon {
   friendship: number; // 0-100; <40 vulnerable to Substitute Doll heist
   equippedItem?: string;
   isStarter?: boolean;
+  isClone?: boolean; // 60% hologram Gym reinforcement when garrison < 3!
   protectedUntilRound?: number;
   assignedNodeId?: number;
 }
@@ -154,12 +155,23 @@ export interface Inventory {
   goldenRazz: number;
   greatDice: number;
   ultraDice: number;
+  remoteDice: number; // Pick exact 1..6 steps!
   potion: number;
   energyDrink: number;
+  rareCandy: number; // Instant Lv +1 & evolve!
+  siegeHorn: number; // Smash 50% Gym shield before siege!
+  fortressShield: number; // Full shield + full garrison heal on 1 own Gym!
+  roadblock: number; // Place trap on road tile ahead!
   substituteDoll: number;
   smokeBall: number;
   equipment: Record<string, number>;
   specialties: Record<string, number>;
+}
+
+export interface BattleBuff {
+  dmgBonus?: number;
+  critBonus?: number;
+  shieldPierce?: number;
 }
 
 export interface PlayerState {
@@ -185,6 +197,7 @@ export interface PlayerState {
   skipTurn: boolean;
   freeRollNext: boolean;
   battleWins: number;
+  nextBattleBuff?: BattleBuff;
 }
 
 export interface BondDef {
@@ -270,8 +283,21 @@ export interface ActiveBattleContext {
   tollAtStake: number;
   energyCost: number;
   gymShieldBefore?: number;
+  gymLevel?: 1 | 2 | 3;
+  gymSpec?: GymSpec;
   attackerTeamUids: string[];
   defenderPokemon: OwnedPokemon[];
+}
+
+export interface MangaEventSplash {
+  id: number;
+  image: string; // ./assets/events/*.jpg
+  badge: string; // Big comic icon+number stamp (no prose!)
+  subBadge?: string;
+  accent: string;
+  trainerPortrait?: string;
+  pokemonId?: number;
+  autoCloseMs?: number;
 }
 
 export type ActiveModal =
@@ -314,6 +340,7 @@ export interface GameState {
   players: PlayerState[];
   properties: Record<number, PropertyState>;
   ownedFamilies: Record<number, string>; // familyId -> playerId
+  roadblocks: number[]; // nodeIds with active roadblock traps!
   usedEventIds: string[];
   turnPhase: 'ready' | 'rolling' | 'moving' | 'resolving' | 'ended';
   selectedDice: DiceKind;

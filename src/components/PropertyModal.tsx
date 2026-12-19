@@ -4,6 +4,7 @@ import { getPokemonArt, POKEMON_BY_ID, TYPE_META } from '../data/pokemon';
 import { TRAINER_BY_ID } from '../data/trainers';
 import { sfx } from '../engine/audio';
 import {
+  buildGymDefenseSquad,
   calcPokemonCP,
   calcTeamCP,
   calculatePropertyToll,
@@ -146,14 +147,8 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
 
   const enemyDefenders = useMemo(() => {
     if (!owner || owner.id === player.id) return [];
-    const g = getGarrisonPokemon(owner, nodeId);
-    if (g.length > 0) return g;
-    // Fallback if enemy gym has 0 garrisoned mons
-    const bestUids = pickBestTeamUids(owner, 1);
-    return bestUids
-      .map((u) => owner.pokemon.find((m) => m.uid === u))
-      .filter((m): m is NonNullable<typeof m> => Boolean(m));
-  }, [owner, player.id, nodeId]);
+    return buildGymDefenseSquad(state, nodeId, owner, 3);
+  }, [state, owner, player.id, nodeId]);
 
   const myCP = calcTeamCP(selectedMons, player.trainerId);
   const enemyCP = owner ? calcTeamCP(enemyDefenders.slice(0, 3), owner.trainerId) : 0;
@@ -530,12 +525,18 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
                   </div>
                   <div className="flex items-center gap-1">
                     {enemyDefenders.slice(0, 3).map((m) => (
-                      <img
-                        key={m.uid}
-                        src={getPokemonArt(m.speciesId)}
-                        alt=""
-                        className="h-11 w-11 object-contain -scale-x-100"
-                      />
+                      <div key={m.uid} className="relative">
+                        <img
+                          src={getPokemonArt(m.speciesId)}
+                          alt=""
+                          className={`h-11 w-11 object-contain -scale-x-100 ${m.isClone ? 'hologram-clone' : ''}`}
+                        />
+                        {m.isClone && (
+                          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-cyan-600 px-1 text-[8px] font-black text-white whitespace-nowrap">
+                            分身
+                          </span>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>

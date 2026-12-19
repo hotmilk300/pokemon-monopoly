@@ -12,6 +12,7 @@ interface RichmanBoardProps {
     progress: number;
   } | null;
   onChooseFork?: (targetNodeId: number) => void;
+  onInspectProperty?: (nodeId: number) => void;
 }
 
 const STATIC_SPRITES: Record<string, string> = {
@@ -35,6 +36,7 @@ const STATIC_SPRITES: Record<string, string> = {
   league: './assets/buildings/league.png',
   fence: './assets/props/fence.png',
   flower_sign: './assets/props/flower_sign.png',
+  roadblock: './assets/props/roadblock.png',
 };
 
 function tilePalette(node: RichmanNode): { bg: string; rim: string; tag: string } {
@@ -70,6 +72,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
   state,
   movingAnim,
   onChooseFork,
+  onInspectProperty,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const miniRef = useRef<HTMLCanvasElement | null>(null);
@@ -340,7 +343,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         if (isFork) {
           const bob = Math.sin(now * 0.009) * 6;
           ctx.fillStyle = '#F59E0B';
-          ctx.strokeStyle = '#FFFFFF';
+          ctx.strokeStyle = '#0F172A';
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.roundRect(n.x - 48, n.y - 68 + bob, 96, 30, 15);
@@ -349,6 +352,15 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
           ctx.fillStyle = '#FFFFFF';
           ctx.font = '900 13px "Noto Sans TC", sans-serif';
           ctx.fillText('走這邊 ▸', n.x, n.y - 53 + bob);
+        }
+
+        // Comic Roadblock Trap Sprite on road tile!
+        if (st.roadblocks?.includes(n.id)) {
+          const rbImg = imgs.roadblock;
+          if (rbImg && rbImg.complete && rbImg.naturalWidth > 0) {
+            const bob = Math.sin(now * 0.01) * 3;
+            ctx.drawImage(rbImg, n.x - 32, n.y - 44 + bob, 64, 52);
+          }
         }
       }
 
@@ -870,6 +882,24 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
     setOverview(next < 0.56);
   };
 
+  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!canvasRef.current || !onInspectProperty) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const cam = camRef.current;
+    const wx = (e.clientX - rect.left - rect.width / 2) / cam.zoom + cam.x;
+    const wy = (e.clientY - rect.top - rect.height / 2) / cam.zoom + cam.y;
+
+    for (const n of KANTO_NODES) {
+      if (n.type !== 'gym' && n.type !== 'town') continue;
+      const hitPlot = n.plotPos && Math.hypot(wx - n.plotPos.x, wy - (n.plotPos.y - 25)) < 88;
+      const hitTile = Math.hypot(wx - n.x, wy - n.y) < 42;
+      if (hitPlot || hitTile) {
+        onInspectProperty(n.id);
+        return;
+      }
+    }
+  };
+
   return (
     <div className="relative h-full w-full overflow-hidden">
       <canvas
@@ -879,21 +909,22 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={() => (dragRef.current.dragging = false)}
+        onDoubleClick={handleDoubleClick}
         onWheel={handleWheel}
       />
 
-      {/* Circular Radar Minimap & Full-Island Overview Toggle */}
-      <div className="pointer-events-auto fixed bottom-4 right-4 z-20">
+      {/* Circular Radar Minimap & Full-Island Overview Toggle (sits cleanly above Richman-3 bottom bar!) */}
+      <div className="pointer-events-auto fixed bottom-28 right-4 z-20">
         <button
           onClick={() => {
             setOverview((o) => !o);
             camRef.current.manualUntil = 0;
           }}
-          className="relative overflow-hidden rounded-full border-4 border-white bg-sky-400 shadow-2xl transition hover:scale-105 cursor-pointer"
+          className="relative overflow-hidden rounded-full border-4 border-slate-950 bg-sky-400 shadow-[4px_4px_0_#0f172a] transition hover:scale-105 cursor-pointer"
           title={overview ? '回到角色' : '全島鳥瞰'}
         >
-          <canvas ref={miniRef} width={104} height={104} className="block" />
-          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-black text-white whitespace-nowrap">
+          <canvas ref={miniRef} width={96} height={96} className="block" />
+          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-black text-white whitespace-nowrap">
             {overview ? '跟隨' : '全島'}
           </span>
         </button>

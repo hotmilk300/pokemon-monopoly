@@ -32,14 +32,21 @@ export function calcMaxHp(speciesId: number, level: number): number {
   return Math.round((45 + base * 0.85) * (1 + (level - 1) * 0.055));
 }
 
+// Flying-capable Kanto species boosted by Lance's expanded "龍翼天翔" passive!
+export const LANCE_FLYING_IDS = new Set([
+  6, 12, 16, 17, 18, 21, 22, 41, 42, 83, 84, 85, 123, 130, 142, 144, 145, 146, 147, 148, 149, 443, 444, 445,
+]);
+
 export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
   const sp = POKEMON_BY_ID[mon.speciesId];
   const lvScale = 1 + (mon.level - 1) * 0.055;
-  let atk = sp.atk * lvScale;
-  let def = sp.def * lvScale;
-  let spd = sp.spd;
+  const cloneScale = mon.isClone ? 0.6 : 1.0;
+  let atk = sp.atk * lvScale * cloneScale;
+  let def = sp.def * lvScale * cloneScale;
+  let spd = sp.spd * (mon.isClone ? 0.85 : 1.0);
 
   if (mon.equippedItem === 'expertBelt') atk *= 1.15;
+  if (mon.equippedItem === 'lifeOrb') atk *= 1.25;
   if (mon.equippedItem === 'sootheBell') def *= 1.12;
   if (mon.friendship >= 80) {
     atk *= 1.06;
@@ -52,11 +59,11 @@ export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
   } else if (trainerId === 'sabrina' && (sp.type === 'psychic' || sp.type === 'poison')) {
     atk *= 1.15;
     def *= 1.15;
-  } else if (trainerId === 'lance' && sp.type === 'dragon') {
-    atk *= 1.18;
-    def *= 1.18;
+  } else if (trainerId === 'lance' && (sp.type === 'dragon' || LANCE_FLYING_IDS.has(sp.id))) {
+    atk *= 1.15;
+    def *= 1.15;
   } else if (trainerId === 'cynthia') {
-    atk *= 1.08;
+    atk *= 1.1;
   }
 
   if (sp.id === 151) {
@@ -131,6 +138,28 @@ export function grantTeamExp(
   return { evolved };
 }
 
+export function applyRareCandy(mon: OwnedPokemon): {
+  evolved: { fromId: number; toId: number; monName: string } | null;
+} {
+  if (mon.level >= 25) return { evolved: null };
+  mon.level += 1;
+  mon.exp = 0;
+  mon.friendship = Math.min(100, mon.friendship + 5);
+  let evolved: { fromId: number; toId: number; monName: string } | null = null;
+  const sp = POKEMON_BY_ID[mon.speciesId];
+  if (sp.evolvesTo && sp.evolvesTo.length > 0 && sp.evolveLv && mon.level >= sp.evolveLv) {
+    const nextId = sp.evolvesTo[Math.floor(Math.random() * sp.evolvesTo.length)];
+    const fromId = mon.speciesId;
+    mon.speciesId = nextId;
+    evolved = { fromId, toId: nextId, monName: POKEMON_BY_ID[nextId].name };
+  }
+  const newMax = calcMaxHp(mon.speciesId, mon.level);
+  const gain = Math.max(0, newMax - mon.maxHp);
+  mon.maxHp = newMax;
+  mon.hp = Math.min(newMax, mon.hp + gain + 20);
+  return { evolved };
+}
+
 export function createInitialInventory(trainerId: TrainerId): Inventory {
   return {
     pokeBall: 6,
@@ -141,8 +170,13 @@ export function createInitialInventory(trainerId: TrainerId): Inventory {
     goldenRazz: 0,
     greatDice: 2,
     ultraDice: 1,
+    remoteDice: 0,
     potion: 2,
     energyDrink: 1,
+    rareCandy: 0,
+    siegeHorn: 0,
+    fortressShield: 0,
+    roadblock: 0,
     substituteDoll: trainerId === 'rocket' ? 1 : 0,
     smokeBall: 1,
     equipment: {},
@@ -260,11 +294,11 @@ export function createNewGame(config: GameConfig): {
     return avail[Math.floor(Math.random() * avail.length)];
   };
 
-  // Determine how many drafted mons per player
+  // Determine how many drafted mons per player (Balanced: Rocket +1 -> 5 total, Cynthia 2 elite -> 3 total, others 4 total)
   const maxPicks = Math.max(
     ...players.map((p) => {
       const rule = TRAINER_BY_ID[p.trainerId].draftRule;
-      return rule === 'rocket' ? 5 : rule === 'cynthia' ? 2 : 3;
+      return rule === 'rocket' ? 4 : rule === 'cynthia' ? 2 : 3;
     }),
   );
 
@@ -274,7 +308,7 @@ export function createNewGame(config: GameConfig): {
       const pl = players[idx];
       if (!pl) continue;
       const rule = TRAINER_BY_ID[pl.trainerId].draftRule;
-      const targetCount = rule === 'rocket' ? 5 : rule === 'cynthia' ? 2 : 3;
+      const targetCount = rule === 'rocket' ? 4 : rule === 'cynthia' ? 2 : 3;
       if (round >= targetCount) continue;
 
       const sp = rule === 'cynthia' ? pickRandomFrom(elitePool) : pickRandomFrom(commonPool);
@@ -297,6 +331,7 @@ export function createNewGame(config: GameConfig): {
       players,
       properties: createInitialProperties(),
       ownedFamilies,
+      roadblocks: [],
       usedEventIds: [],
       turnPhase: 'ready',
       selectedDice: 'poke',
@@ -600,7 +635,68 @@ export function tickGymGarrisons(
   return { evolved };
 }
 
-// Single hit damage helper for Battle Stage
+// Build Gym Defense Squad (1 for duel, 3 for team/siege):
+// If Gym has fewer than 3 garrisoned Pokémon in 3v3 / Siege, auto-fill with 60%-stat Hologram Clones of the leader!
+export function buildGymDefenseSquad(
+  state: GameState,
+  nodeId: number,
+  owner: PlayerState,
+  targetSize: 1 | 3,
+): OwnedPokemon[] {
+  const prop = state.properties[nodeId];
+  const garrison = getGarrisonPokemon(owner, nodeId).sort(
+    (a, b) => calcPokemonCP(b, owner.trainerId) - calcPokemonCP(a, owner.trainerId),
+  );
+  const gymHpMult =
+    targetSize === 3 && prop
+      ? prop.level === 3
+        ? 1.5
+        : prop.level === 2
+          ? 1.3
+          : 1.15
+      : 1.0;
+
+  const squad: OwnedPokemon[] = garrison.slice(0, targetSize).map((m) => ({
+    ...m,
+    maxHp: Math.round(m.maxHp * gymHpMult),
+    hp: Math.max(20, Math.round(m.hp * gymHpMult)),
+  }));
+
+  // Leader template for 60% hologram clones (first garrisoned, or owner's strongest accompanying leader)
+  const leader =
+    garrison[0] ||
+    [...owner.pokemon].sort(
+      (a, b) => calcPokemonCP(b, owner.trainerId) - calcPokemonCP(a, owner.trainerId),
+    )[0];
+
+  if (targetSize === 1 && squad.length === 0 && leader) {
+    // 1v1 against empty Gym -> 60% hologram clone defends!
+    const cHp = Math.max(30, Math.round(leader.maxHp * 0.6 * gymHpMult));
+    squad.push({
+      ...leader,
+      uid: `clone_${nodeId}_0`,
+      isClone: true,
+      maxHp: cHp,
+      hp: cHp,
+    });
+  } else if (targetSize === 3 && leader) {
+    let cloneIdx = 0;
+    while (squad.length < 3) {
+      cloneIdx += 1;
+      const cHp = Math.max(30, Math.round(leader.maxHp * 0.6 * gymHpMult));
+      squad.push({
+        ...leader,
+        uid: `clone_${nodeId}_${cloneIdx}`,
+        isClone: true,
+        maxHp: cHp,
+        hp: cHp,
+      });
+    }
+  }
+  return squad;
+}
+
+// Single hit damage helper for Battle Stage & Auto-Chess Arena
 export function computeAttackDamage(
   attacker: OwnedPokemon,
   defender: OwnedPokemon,
@@ -609,6 +705,7 @@ export function computeAttackDamage(
   atkBondBonus: number,
   defBondBonus: number,
   isUltimate: boolean,
+  extra?: { atkDmgMult?: number; critBonus?: number; defMult?: number },
 ): { dmg: number; superEffective: boolean; crit: boolean } {
   const asp = POKEMON_BY_ID[attacker.speciesId];
   const dsp = POKEMON_BY_ID[defender.speciesId];
@@ -624,15 +721,18 @@ export function computeAttackDamage(
   const brockDef = defTrainerId === 'brock' ? 1.2 : 1;
   const beltSe = se && attacker.equippedItem === 'expertBelt' ? 1.2 : 1;
 
-  const crit = Math.random() < (aStats.spd >= 100 ? 0.16 : 0.1);
-  const base = aStats.atk * 0.44 * (100 / (100 + dStats.def * brockDef * (1 + defBondBonus)));
+  const baseCrit = aStats.spd >= 100 ? 0.16 : 0.1;
+  const crit = Math.random() < baseCrit + (extra?.critBonus || 0);
+  const effectiveDef = dStats.def * brockDef * (extra?.defMult || 1) * (1 + defBondBonus);
+  const base = aStats.atk * 0.44 * (100 / (100 + effectiveDef));
   const mult =
     (1 + atkBondBonus) *
+    (extra?.atkDmgMult || 1) *
     (se ? 1.45 : 1) *
     beltSe *
     ashReversal *
-    (isUltimate ? 1.75 : 1) *
-    (crit ? 1.3 : 1) *
+    (isUltimate ? 1.72 : 1) *
+    (crit ? 1.32 : 1) *
     (0.92 + Math.random() * 0.16);
 
   return {

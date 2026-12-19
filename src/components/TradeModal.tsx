@@ -138,7 +138,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
               {mode === 'fair' ? '我方傳送艙' : '替身娃娃傳送艙'}
             </div>
             {mode === 'fair' ? (
-              <div className="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto">
+              <div className="grid grid-cols-3 gap-2.5 max-h-64 overflow-y-auto p-2">
                 {current.pokemon.map((m) => {
                   const sp = POKEMON_BY_ID[m.speciesId];
                   const selected = m.uid === selectedMyMon?.uid;
@@ -172,7 +172,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
 
           <div className="rounded-2xl border-3 border-amber-600/40 bg-amber-50/70 p-3.5">
             <div className="text-sm font-black text-amber-950 mb-2">{targetPlayer?.name} 傳送艙</div>
-            <div className="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto">
+            <div className="grid grid-cols-3 gap-2.5 max-h-64 overflow-y-auto p-2">
               {targetMons.map((m) => {
                 const sp = POKEMON_BY_ID[m.speciesId];
                 const selected = m.uid === selectedTargetMon?.uid;

@@ -12,6 +12,9 @@ import {
   GymIcon,
   PokeBallIcon,
 } from './components/GameIcons';
+import { GymInspectModal } from './components/GymInspectModal';
+import { ItemBagModal } from './components/ItemBagModal';
+import { MangaEventSplash } from './components/MangaEventSplash';
 import { PropertyModal } from './components/PropertyModal';
 import { RichmanBoard } from './components/RichmanBoard';
 import { DraftCeremony, SetupScreen } from './components/SetupScreen';
@@ -22,10 +25,12 @@ import { VictoryModal } from './components/VictoryModal';
 import { WildCatchModal } from './components/WildCatchModal';
 import { EVENT_CARDS } from './data/events';
 import { KANTO_NODES, NODE_BY_ID } from './data/mapKanto';
-import { getPokemonArt, POKEMON_BY_ID } from './data/pokemon';
+import { getPokemonArt, isSuperEffective, POKEMON_BY_ID, TYPE_META } from './data/pokemon';
 import { TRAINER_BY_ID } from './data/trainers';
 import { sfx } from './engine/audio';
 import {
+  applyRareCandy,
+  buildGymDefenseSquad,
   calcPokemonCP,
   calculatePlayerTotalScore,
   calculatePropertyToll,
@@ -34,7 +39,6 @@ import {
   createFinalBossSquad,
   createNewGame,
   createOwnedPokemon,
-  getGarrisonPokemon,
   getPartyPokemon,
   getPrevNodeId,
   getUnownedBaseCount,
@@ -52,12 +56,12 @@ import {
   GameState,
   GymSpec,
   ItemDef,
-  OwnedPokemon,
+  MangaEventSplash as MangaEventSplashData,
   PlayerState,
   PropertyState,
 } from './types/game';
 
-const SAVE_KEY = 'pokemon_monopoly_kanto_v3';
+const SAVE_KEY = 'pokemon_monopoly_kanto_v4';
 
 function cloneState(s: GameState): GameState {
   return JSON.parse(JSON.stringify(s));
@@ -129,7 +133,10 @@ export default function App() {
   });
 
   const [drawerTab, setDrawerTab] = useState<'team' | 'bonds' | 'pokedex' | 'quest' | null>(null);
-  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [inspectNodeId, setInspectNodeId] = useState<number | null>(null);
+  const [showItemBag, setShowItemBag] = useState(false);
+  const [clashPickUid, setClashPickUid] = useState<string>('');
+  const [eventSplash, setEventSplash] = useState<MangaEventSplashData | null>(null);
   const [coinBursts, setCoinBursts] = useState<CoinBurstEvent[]>([]);
   const [confettiKey, setConfettiKey] = useState(0);
   const [movingAnim, setMovingAnim] = useState<{
@@ -142,6 +149,7 @@ export default function App() {
   const moveTimerRef = useRef<number | null>(null);
   const aiTimerRef = useRef<number | null>(null);
   const burstIdRef = useRef(1);
+  const splashIdRef = useRef(1);
 
   const triggerCoins = useCallback(
     (amount: number, fromIdx?: number, toIdx?: number, label?: string) => {
@@ -160,6 +168,13 @@ export default function App() {
     setConfettiKey((k) => k + 1);
   }, []);
 
+  const showSplash = useCallback(
+    (data: Omit<MangaEventSplashData, 'id'>) => {
+      setEventSplash({ ...data, id: splashIdRef.current++ });
+    },
+    [],
+  );
+
   // Unlock WebAudio on first user gesture & run Map BGM during gameplay!
   useEffect(() => {
     const unlock = () => sfx.unlockAudio();
@@ -175,12 +190,41 @@ export default function App() {
     }
   }, [state?.phase, state?.modal?.type]);
 
-  const flashBanner = useCallback((msg: string) => {
-    setBannerMsg(msg);
-    window.setTimeout(() => {
-      setBannerMsg((cur) => (cur === msg ? null : cur));
-    }, 2800);
-  }, []);
+  // Convert all major turn outcomes into dramatic hand-drawn Manga Event Splash cards (no prose top-left text bar!)
+  const flashBanner = useCallback(
+    (msg: string) => {
+      const clean = msg.trim();
+      let image = './assets/events/payday_coins.jpg';
+      let accent = 'linear-gradient(135deg, #f59e0b, #ea580c)';
+      if (clean.includes('中心') || clean.includes('補滿') || clean.includes('回血') || clean.includes('傷藥')) {
+        image = './assets/events/center_heal.jpg';
+        accent = 'linear-gradient(135deg, #ec4899, #f43f5e)';
+      } else if (clean.includes('收服') || clean.includes('精靈球')) {
+        image = './assets/events/catch_gotcha.jpg';
+        accent = 'linear-gradient(135deg, #ef4444, #f59e0b)';
+      } else if (clean.includes('佔領') || clean.includes('攻館') || clean.includes('升級') || clean.includes('擴建')) {
+        image = './assets/events/gym_victory.jpg';
+        accent = 'linear-gradient(135deg, #10b981, #0284c7)';
+      } else if (clean.includes('狹路相逢') || clean.includes('單挑') || clean.includes('團戰') || clean.includes('道館戰')) {
+        image = './assets/events/clash_showdown.jpg';
+        accent = 'linear-gradient(135deg, #e11d48, #f97316)';
+      } else if (clean.includes('進化') || clean.includes('特訓') || clean.includes('糖果')) {
+        image = './assets/events/evolution_candy.jpg';
+        accent = 'linear-gradient(135deg, #0ea5e9, #8b5cf6)';
+      } else if (clean.includes('發動') || clean.includes('能量')) {
+        image = './assets/events/trainer_skill.jpg';
+        accent = 'linear-gradient(135deg, #7c3aed, #2563eb)';
+      } else if (clean.includes('命運') || clean.includes('火箭隊') || clean.includes('替身娃娃')) {
+        image = './assets/events/rocket_shock.jpg';
+        accent = 'linear-gradient(135deg, #9333ea, #db2777)';
+      } else if (clean.includes('路障') || clean.includes('過路費') || clean.includes('落敗') || clean.includes('損失')) {
+        image = './assets/events/trap_toll.jpg';
+        accent = 'linear-gradient(135deg, #dc2626, #991b1b)';
+      }
+      showSplash({ image, badge: clean, accent, autoCloseMs: 1450 });
+    },
+    [showSplash],
+  );
 
   // Auto-save whenever state settles on ready
   useEffect(() => {
@@ -482,7 +526,7 @@ export default function App() {
             }
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 950);
+          window.setTimeout(() => advanceTurn(next), 1500);
           return;
         }
 
@@ -503,7 +547,7 @@ export default function App() {
             next.logs.unshift(`🌿 ${player.name} 探索了${node.name}。`);
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 900);
+          window.setTimeout(() => advanceTurn(next), 1450);
           return;
         }
 
@@ -512,7 +556,7 @@ export default function App() {
           player.energy = player.maxEnergy;
           flashBanner(`💖 ${player.name} 在${node.name}補滿體力與能量！`);
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 800);
+          window.setTimeout(() => advanceTurn(next), 1350);
           return;
         }
 
@@ -524,7 +568,7 @@ export default function App() {
             flashBanner(`🛒 ${player.name} 在友好商店補給了精靈球！`);
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 800);
+          window.setTimeout(() => advanceTurn(next), 1350);
           return;
         }
 
@@ -542,7 +586,7 @@ export default function App() {
             }
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 950);
+          window.setTimeout(() => advanceTurn(next), 1500);
           return;
         }
 
@@ -588,7 +632,7 @@ export default function App() {
             flashBanner(`👑 ${player.name} 抵達石英高原獲得聯盟加碼 ₽1,000！`);
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 950);
+          window.setTimeout(() => advanceTurn(next), 1500);
           return;
         }
 
@@ -693,6 +737,24 @@ export default function App() {
             );
           }
 
+          // Roadblock Trap Hit! Stops player immediately on this tile!
+          if (next.roadblocks?.includes(toId)) {
+            next.roadblocks = next.roadblocks.filter((id) => id !== toId);
+            next.stepsRemaining = 0;
+            sfx.playAlarm();
+            showSplash({
+              image: './assets/events/trap_toll.jpg',
+              badge: `🚧 踩到路障！`,
+              subBadge: `${pl.name} 強制停步！`,
+              accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
+              trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
+              autoCloseMs: 1500,
+            });
+            setState(next);
+            window.setTimeout(() => advanceTurn(next), 1550);
+            return;
+          }
+
           if (remainingAfter <= 0) {
             resolveLanding(next, toId);
             return;
@@ -721,7 +783,7 @@ export default function App() {
 
       moveTimerRef.current = requestAnimationFrame(tick);
     },
-    [flashBanner, resolveLanding, triggerCoins],
+    [advanceTurn, flashBanner, resolveLanding, showSplash, triggerCoins],
   );
 
   // Trigger 3D Dice Roll
@@ -773,19 +835,19 @@ export default function App() {
     walkStep(next, curNode.id, firstTarget, rolledSteps - 1);
   }, [state, walkStep]);
 
-  // AI auto-trigger roll on AI turn!
+  // AI auto-trigger roll on AI turn (deliberate 1.15s rhythm so players can read the turn switch!)
   useEffect(() => {
-    if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal) return;
+    if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal || eventSplash) return;
     const cur = state.players[state.turnIndex];
     if (cur && !cur.isHuman) {
       aiTimerRef.current = window.setTimeout(() => {
         handleRollDice();
-      }, 650);
+      }, 1150);
       return () => {
         if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
       };
     }
-  }, [state, handleRollDice]);
+  }, [state, eventSplash, handleRollDice]);
 
   // Cleanup animation frames on unmount
   useEffect(() => {
@@ -815,7 +877,7 @@ export default function App() {
     }
   };
 
-  // Use Trainer Active Skill!
+  // Use Balanced Trainer Active Skill (V4 Rebalanced + Manga Cut-In Splash!)
   const handleUseActiveSkill = () => {
     if (!state || state.turnPhase !== 'ready' || state.modal) return;
     const next = cloneState(state);
@@ -825,60 +887,93 @@ export default function App() {
 
     pl.activeCooldownLeft = def.activeCooldown;
     sfx.playFanfare();
+    let subBadge = '';
 
     switch (pl.trainerId) {
       case 'ash':
-        pl.pokemon.forEach((m) => (m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.3))));
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
-        flashBanner('⚡ 小智發動【就決定是你了！】全隊回血＋80⚡！');
+        pl.pokemon.forEach((m) => (m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.35))));
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 60);
+        pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), critBonus: 0.3 };
+        subBadge = 'HP+35%・暴擊+30%・+60⚡';
         break;
       case 'red': {
-        const { evolved } = grantTeamExp(pl, 200);
-        flashBanner('🔥 赤紅發動【白銀山特訓】全隊 +200 經驗值！');
+        const { evolved } = grantTeamExp(pl, 120);
+        pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), dmgBonus: 0.15 };
+        subBadge = 'EXP+120・下戰傷害+15%';
         if (evolved.length > 0) {
           next.modal = { type: 'evolution', playerId: pl.id, ...evolved[0] };
         }
         break;
       }
       case 'misty':
-        pl.money += 1000;
+        pl.money += 900;
+        triggerCoins(900, next.turnIndex);
         Object.values(next.properties).forEach((pr) => {
-          if (pr.ownerId === pl.id) pr.shieldEnergy = pr.maxShieldEnergy;
+          if (pr.ownerId === pl.id) pr.shieldEnergy = Math.min(pr.maxShieldEnergy, pr.shieldEnergy + 100);
         });
-        flashBanner('💧 小霞發動【水柱沖擊】獲得 ₽1,000＋自家護盾全滿！');
+        subBadge = '+₽900・全館護盾+100';
         break;
-      case 'rocket':
+      case 'rocket': {
+        const targets = next.players.filter((o) => !o.bankrupt && o.id !== pl.id);
+        const victim = targets[Math.floor(Math.random() * targets.length)];
+        if (victim) {
+          const stolen = Math.min(700, Math.max(200, victim.money));
+          victim.money -= stolen;
+          pl.money += stolen;
+          const vIdx = next.players.findIndex((x) => x.id === victim.id);
+          triggerCoins(-stolen, vIdx, next.turnIndex);
+        }
         if (Math.random() < 0.5) {
-          pl.inventory.substituteDoll += 1;
-          flashBanner('🚀 火箭隊偷到了 1 個【替身娃娃】！');
+          pl.inventory.greatBall += 1;
+          subBadge = '偷走 ₽700 ＋ 超級球×1';
         } else {
-          pl.inventory.greatBall += 2;
-          flashBanner('🚀 火箭隊偷到了【超級球 ×2】！');
+          pl.inventory.smokeBall += 1;
+          subBadge = '偷走 ₽700 ＋ 煙霧彈×1';
         }
         break;
+      }
       case 'cynthia':
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 100);
-        pl.winStreak += 1;
-        flashBanner('🐉 竹蘭發動【龍星覺醒】獲得 +100⚡能量！');
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
+        pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), dmgBonus: 0.3 };
+        subBadge = '下戰全隊傷害 +30%・+80⚡';
         break;
       case 'brock':
-        pl.money += 600;
+        pl.money += 500;
+        triggerCoins(500, next.turnIndex);
         Object.values(next.properties).forEach((pr) => {
           if (pr.ownerId === pl.id) pr.shieldEnergy = pr.maxShieldEnergy;
         });
-        flashBanner('🪨 小剛發動【岩石壁壘】全據點護盾補滿 ＋ ₽600！');
+        pl.pokemon.forEach((m) => {
+          if (m.assignedNodeId !== undefined) m.hp = m.maxHp;
+        });
+        subBadge = '守軍滿血滿盾・+₽500';
         break;
       case 'sabrina':
-        pl.inventory.ultraDice += 1;
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 60);
-        flashBanner('🔮 娜姿發動【瞬間移動】獲得高級球骰 ×1 ＋ 60⚡！');
+        if (Math.random() < 0.5) {
+          pl.inventory.remoteDice += 1;
+          subBadge = '遙控骰×1・+50⚡';
+        } else {
+          pl.inventory.greatDice += 1;
+          subBadge = '銀色骰×1・+50⚡';
+        }
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 50);
         break;
       case 'lance':
-        pl.energy = Math.min(pl.maxEnergy, pl.energy + 120);
-        flashBanner('🐉 阿渡發動【破壞光線】獲得 +120⚡能量！');
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 90);
+        pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), shieldPierce: 0.5 };
+        subBadge = '破盾 50%・+90⚡';
         break;
     }
 
+    showSplash({
+      image: './assets/events/trainer_skill.jpg',
+      badge: `⚡ ${def.activeName}`,
+      subBadge,
+      accent: `linear-gradient(135deg, ${def.color}, #f59e0b)`,
+      trainerPortrait: def.portrait,
+      pokemonId: def.partnerId,
+      autoCloseMs: 1650,
+    });
     setState(next);
   };
 
@@ -920,10 +1015,14 @@ export default function App() {
         </p>
       </div>
 
-      {/* FULL-SCREEN RICHMAN-4 ILLUSTRATED KANTO BOARD */}
+      {/* FULL-SCREEN HAND-DRAWN MANGA RICHMAN-4 KANTO BOARD */}
       <RichmanBoard
         state={state}
         movingAnim={movingAnim}
+        onInspectProperty={(nid) => {
+          sfx.playClick();
+          setInspectNodeId(nid);
+        }}
         onChooseFork={(targetNodeId) => {
           if (state.modal?.type !== 'fork') return;
           const steps = state.modal.stepsLeft;
@@ -938,6 +1037,14 @@ export default function App() {
       {/* FLYING GOLD COINS + CONFETTI VFX OVERLAY */}
       <FxOverlay bursts={coinBursts} confettiKey={confettiKey} />
 
+      {/* HAND-DRAWN MANGA EVENT SPLASH POPUP (Zero Prose!) */}
+      {eventSplash && (
+        <MangaEventSplash
+          splash={eventSplash}
+          onDismiss={() => setEventSplash(null)}
+        />
+      )}
+
       {/* 3D TUMBLING DICE RIGHT OVER THE BOARD */}
       <Dice3D
         value={state.diceValue || 1}
@@ -946,40 +1053,21 @@ export default function App() {
         onComplete={handleDiceAnimationDone}
       />
 
-      {/* ENLARGED KID-FRIENDLY SWITCH CORNER HUD (~1.35× scale!) */}
-      <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-start justify-between p-4">
-        {/* Top-Left: Warm-Ivory Turn Pill */}
-        <div className="pointer-events-auto flex flex-col gap-2">
-          <div className="flex items-center gap-3 rounded-full border-4 border-white bg-amber-50/95 px-5 py-2 shadow-xl">
-            <PokeBallIcon className="w-8 h-8" />
-            <span className="text-lg font-black text-slate-900">
-              Turn {state.round}
-              {state.config.maxRounds > 0 ? `/${state.config.maxRounds}` : ''}
-            </span>
-            <span className="text-amber-400 text-lg">•</span>
-            <span className="text-lg font-black text-amber-800">{activeNode.name.split('・')[0]}</span>
-          </div>
-
-          {bannerMsg && (
-            <div className="animate-pop-banner w-fit rounded-full border-4 border-white bg-amber-500/95 px-5 py-1.5 text-lg font-black text-white shadow-2xl">
-              <span className="n-stroke-sm">{bannerMsg}</span>
-            </div>
-          )}
+      {/* CLEAN TOP MANGA CORNER HUD (No Prose Banner!) */}
+      <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-start justify-between p-3.5">
+        {/* Top-Left: Comic Turn Plaque */}
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border-4 border-slate-950 bg-amber-50/95 px-4 py-1.5 shadow-[4px_4px_0_#0f172a]">
+          <PokeBallIcon className="w-7 h-7" />
+          <span className="text-lg font-black text-slate-950">
+            Turn {state.round}
+            {state.config.maxRounds > 0 ? `/${state.config.maxRounds}` : ''}
+          </span>
+          <span className="text-amber-500 text-lg">•</span>
+          <span className="text-lg font-black text-amber-800">{activeNode.name.split('・')[0]}</span>
         </div>
 
-        {/* Top-Right: Animated Cash Register + Energy + Enlarged Circular Menu Buttons */}
-        <div className="pointer-events-auto flex items-center gap-2.5">
-          <div className="flex items-center gap-4 rounded-full border-4 border-white bg-amber-50/95 px-5 py-2 shadow-xl">
-            <span className="flex items-center gap-1.5 text-lg font-black text-slate-900">
-              <CoinIcon className="w-7 h-7" />
-              <AnimatedMoney value={activePlayer.money} />
-            </span>
-            <span className="flex items-center gap-1 text-lg font-black text-amber-600">
-              <EnergyIcon className="w-6 h-6" />
-              {activePlayer.energy}
-            </span>
-          </div>
-
+        {/* Top-Right: Circular Comic Menu Icons */}
+        <div className="pointer-events-auto flex items-center gap-2">
           {[
             { id: 'team', icon: <PokeBallIcon className="w-7 h-7" />, title: '隊伍' },
             { id: 'bonds', icon: <BondIcon className="w-7 h-7" />, title: '羈絆' },
@@ -993,7 +1081,7 @@ export default function App() {
                 setDrawerTab(btn.id as typeof drawerTab);
               }}
               title={btn.title}
-              className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-amber-50/95 shadow-xl transition hover:scale-108 cursor-pointer"
+              className="flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 shadow-[3px_3px_0_#0f172a] transition hover:-translate-y-0.5 cursor-pointer"
             >
               {btn.icon}
             </button>
@@ -1005,14 +1093,14 @@ export default function App() {
               sfx.setMuted(nextMuted);
               setState((s) => (s ? { ...s, muted: nextMuted } : s));
             }}
-            className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-amber-50/95 text-xl shadow-xl cursor-pointer"
+            className="flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-xl shadow-[3px_3px_0_#0f172a] cursor-pointer"
             title="音效與音樂"
           >
             {state.muted ? '🔇' : '🔊'}
           </button>
           <button
             onClick={() => setState((s) => (s ? { ...s, phase: 'setup' } : s))}
-            className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-amber-50/95 text-lg font-black text-slate-800 shadow-xl cursor-pointer"
+            className="flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-slate-950 bg-amber-50/95 text-lg font-black text-slate-900 shadow-[3px_3px_0_#0f172a] cursor-pointer"
             title="選單"
           >
             ☰
@@ -1022,7 +1110,7 @@ export default function App() {
 
       {/* FORK CHOICE FLOATING PROMPT */}
       {state.modal?.type === 'fork' && (
-        <div className="n-plaque fixed bottom-28 left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
+        <div className="n-plaque fixed bottom-32 left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
           {state.modal.options.map((optId) => {
             const target = NODE_BY_ID[optId];
             return (
@@ -1045,96 +1133,181 @@ export default function App() {
         </div>
       )}
 
-      {/* BOTTOM-LEFT: Enlarged 4 Trainer Badges + Animated Cash Pills! */}
-      <div className="pointer-events-none fixed bottom-4 left-4 right-36 z-20 flex items-end justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-3">
-          {state.players.map((pl, idx) => {
-            const isTurn = idx === state.turnIndex;
-            const ownedCount = Object.values(state.properties).filter(
-              (pr) => pr.ownerId === pl.id,
-            ).length;
-            return (
-              <button
-                key={pl.id}
-                onClick={() => {
-                  if (pl.id === activePlayer.id) setDrawerTab('team');
-                }}
-                className={`flex shrink-0 items-center gap-2.5 rounded-full border-4 bg-amber-50/95 pr-5 pl-1.5 py-1.5 shadow-xl transition-all cursor-pointer ${
-                  isTurn
-                    ? 'scale-105 ring-4 ring-amber-300'
-                    : pl.bankrupt
-                      ? 'opacity-40 grayscale'
-                      : 'opacity-90'
-                }`}
-                style={{ borderColor: pl.color }}
-              >
-                <img
-                  src={TRAINER_BY_ID[pl.trainerId].portrait}
-                  alt={pl.name}
-                  className="h-12 w-12 shrink-0 rounded-full object-cover border-3 bg-white"
-                  style={{ borderColor: pl.color }}
-                />
-                <div className="text-left leading-tight whitespace-nowrap">
-                  <div className="text-base font-black text-slate-900">
-                    <AnimatedMoney value={pl.money} />
-                  </div>
-                  <div className="flex items-center gap-2 text-xs font-black text-slate-700">
-                    <span style={{ color: pl.color }}>
-                      {pl.trainerId === 'rocket' ? '火箭隊' : pl.name}
-                    </span>
-                    <span>★{ownedCount}</span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      {/* FLOATING ACTION DOCK RIGHT ABOVE RICHMAN-3 BOTTOM BAR: Skill + Bag + White/Silver/Gold 3-Dice + ROLL!! */}
+      <div className="pointer-events-none fixed bottom-[106px] right-32 z-20 flex flex-col items-end gap-2">
+        {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
+          <div className="pointer-events-auto flex items-center gap-2">
+            {/* Strategy Item Bag Button */}
+            <button
+              onClick={() => {
+                sfx.playClick();
+                setShowItemBag(true);
+              }}
+              className="n-btn flex items-center gap-1.5 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 px-4 py-2 text-base font-black text-slate-950 cursor-pointer whitespace-nowrap"
+            >
+              <span className="text-xl">🎒</span>
+              <span>道具</span>
+            </button>
 
-        {/* Bottom-Right Enlarged ROLL Pill + Skill & Dice Picker */}
-        <div className="pointer-events-auto flex flex-col items-end gap-2">
-          {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
-            <div className="flex items-center gap-2 whitespace-nowrap">
-              <button
-                disabled={activePlayer.activeCooldownLeft > 0}
-                onClick={handleUseActiveSkill}
-                title={activeTrainerDef.activeDesc}
-                className="shrink-0 whitespace-nowrap rounded-full border-3 border-white bg-purple-600/95 px-4 py-1.5 text-sm font-black text-white shadow-lg cursor-pointer disabled:opacity-40"
-              >
+            {/* Trainer Active Skill Button */}
+            <button
+              disabled={activePlayer.activeCooldownLeft > 0}
+              onClick={handleUseActiveSkill}
+              title={activeTrainerDef.activeDesc}
+              className="n-btn flex items-center gap-1.5 rounded-2xl bg-gradient-to-b from-purple-500 to-indigo-700 px-4 py-2 text-base font-black text-white cursor-pointer whitespace-nowrap"
+            >
+              <span>⚡</span>
+              <span className="n-stroke-sm">
                 {activeTrainerDef.activeName}
                 {activePlayer.activeCooldownLeft > 0 ? ` (${activePlayer.activeCooldownLeft})` : ''}
-              </button>
-              <div className="flex shrink-0 items-center gap-1 rounded-full border-3 border-white bg-slate-900/85 p-1">
-                {(
-                  [
-                    { k: 'poke', label: '1-6', cnt: '∞' },
-                    { k: 'great', label: '1-9', cnt: activePlayer.inventory.greatDice },
-                    { k: 'ultra', label: '1-12', cnt: activePlayer.inventory.ultraDice },
-                  ] as const
-                ).map((d) => (
+              </span>
+            </button>
+          </div>
+        )}
+
+        <div className="pointer-events-auto flex items-center gap-2.5">
+          {/* 3 Distinct Tactile Dice Selector Cards: WHITE (1-6) / SILVER (1-9) / GOLD (1-12)! */}
+          {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
+            <div className="flex items-center gap-2">
+              {(
+                [
+                  {
+                    k: 'poke' as DiceKind,
+                    label: '1-6',
+                    cnt: '∞',
+                    bg: 'from-white via-slate-50 to-slate-200',
+                    dot: 'bg-slate-900',
+                    ring: 'ring-amber-400',
+                  },
+                  {
+                    k: 'great' as DiceKind,
+                    label: '1-9',
+                    cnt: activePlayer.inventory.greatDice,
+                    bg: 'from-slate-200 via-slate-300 to-slate-400',
+                    dot: 'bg-sky-700',
+                    ring: 'ring-sky-400',
+                  },
+                  {
+                    k: 'ultra' as DiceKind,
+                    label: '1-12',
+                    cnt: activePlayer.inventory.ultraDice,
+                    bg: 'from-yellow-200 via-amber-400 to-yellow-600',
+                    dot: 'bg-amber-950',
+                    ring: 'ring-yellow-300',
+                  },
+                ]
+              ).map((d) => {
+                const selected = state.selectedDice === d.k;
+                const disabled = d.k !== 'poke' && d.cnt === 0;
+                return (
                   <button
                     key={d.k}
-                    disabled={d.k !== 'poke' && d.cnt === 0}
-                    onClick={() => setState((s) => (s ? { ...s, selectedDice: d.k } : s))}
-                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-black cursor-pointer disabled:opacity-30 ${
-                      state.selectedDice === d.k ? 'bg-amber-400 text-slate-950' : 'text-white/90'
+                    disabled={disabled}
+                    onClick={() => {
+                      sfx.playClick();
+                      setState((s) => (s ? { ...s, selectedDice: d.k } : s));
+                    }}
+                    className={`relative flex h-16 w-16 flex-col items-center justify-center rounded-2xl border-4 border-slate-950 bg-gradient-to-br ${d.bg} shadow-[4px_4px_0_#0f172a] transition cursor-pointer disabled:opacity-65 disabled:grayscale ${
+                      selected ? `scale-110 ring-4 ${d.ring} -translate-y-1` : 'opacity-90 hover:opacity-100'
                     }`}
                   >
-                    {d.label}
+                    {/* Crisp 3D-feel Dice Icon */}
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-md border-2 border-slate-900/40 bg-white/40">
+                      <span className={`h-1.5 w-1.5 rounded-full ${d.dot}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${d.dot}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${d.dot}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${d.dot}`} />
+                    </div>
+                    <span className="mt-0.5 text-xs font-black text-slate-950 leading-none">{d.label}</span>
+                    {d.k !== 'poke' && (
+                      <span className="absolute -right-2 -top-2 rounded-full border-2 border-slate-950 bg-slate-900 px-1.5 text-[10px] font-black text-white">
+                        ×{d.cnt}
+                      </span>
+                    )}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           )}
 
+          {/* Bold Manga Red ROLL!! Button */}
           <button
             disabled={!activePlayer.isHuman || state.turnPhase !== 'ready' || Boolean(state.modal)}
             onClick={handleRollDice}
-            className="n-roll-hex flex items-center gap-3 rounded-full px-9 py-3.5 text-white disabled:opacity-45 cursor-pointer"
+            className="n-roll-hex flex h-16 items-center gap-2.5 rounded-2xl px-8 text-white disabled:opacity-45 cursor-pointer"
           >
-            <DiceIcon className="w-9 h-9 drop-shadow" />
-            <span className="n-stroke text-2xl font-black tracking-wider">ROLL</span>
+            <DiceIcon className="w-8 h-8 drop-shadow" />
+            <span className="n-stroke text-3xl font-black tracking-wider">ROLL!!</span>
           </button>
         </div>
+      </div>
+
+      {/* RICHMAN-3 STYLE FULL-WIDTH 4-SLOT MANGA PROTAGONIST HUD BAR! */}
+      <div className="manga-hud-bar pointer-events-auto fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-3 px-4 py-2.5">
+        {state.players.map((pl, idx) => {
+          const isTurn = idx === state.turnIndex;
+          const ownedCount = Object.values(state.properties).filter((pr) => pr.ownerId === pl.id).length;
+          return (
+            <button
+              key={pl.id}
+              onClick={() => {
+                sfx.playClick();
+                if (pl.id === activePlayer.id) setDrawerTab('team');
+              }}
+              className={`relative flex items-center gap-3 rounded-2xl px-3 py-1.5 text-left transition-all cursor-pointer ${
+                isTurn
+                  ? 'manga-slot-active bg-gradient-to-r from-amber-50 via-yellow-50 to-white -translate-y-1.5'
+                  : pl.bankrupt
+                    ? 'manga-slot bg-slate-300 opacity-35 grayscale'
+                    : 'manga-slot bg-amber-100/80 grayscale-[75%] brightness-90 opacity-85 hover:opacity-100'
+              }`}
+            >
+              {isTurn && (
+                <span className="absolute -top-3.5 left-3 rounded-full border-3 border-slate-950 bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-slate-950 shadow">
+                  ▶ 回合中
+                </span>
+              )}
+              <img
+                src={TRAINER_BY_ID[pl.trainerId].portrait}
+                alt={pl.name}
+                className="h-16 w-16 shrink-0 rounded-xl border-3 border-slate-950 object-cover bg-white"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className="text-base font-black truncate"
+                    style={{ color: isTurn ? pl.color : '#1e293b' }}
+                  >
+                    {pl.trainerId === 'rocket' ? '火箭隊' : pl.name}
+                  </span>
+                  {pl.nextBattleBuff && (
+                    <span className="rounded bg-rose-600 px-1.5 text-[10px] font-black text-white">
+                      BUFF
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs font-black text-slate-900">
+                  <span className="flex items-center gap-1 whitespace-nowrap">
+                    <CoinIcon className="w-4 h-4 shrink-0" />
+                    <AnimatedMoney value={pl.money} />
+                  </span>
+                  <span className="flex items-center gap-1 text-amber-700 whitespace-nowrap">
+                    <EnergyIcon className="w-4 h-4 shrink-0" />
+                    {pl.energy}
+                  </span>
+                  <span className="flex items-center gap-1 text-rose-700">
+                    <PokeBallIcon className="w-4 h-4 shrink-0" />
+                    {pl.pokemon.length}
+                  </span>
+                  <span className="flex items-center gap-1 text-sky-700">
+                    <GymIcon className="w-4 h-4 shrink-0" />
+                    {ownedCount}
+                  </span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* ===== INTERACTIVE MODALS ===== */}
@@ -1157,6 +1330,10 @@ export default function App() {
             pl.money -= price;
             prop.ownerId = pl.id;
             prop.acquiredRound = next.round;
+            // Brock's passive: +30% Max Shield Energy on Gyms!
+            if (node.type === 'gym' && pl.trainerId === 'brock') {
+              prop.maxShieldEnergy = Math.round(180 * 1.3);
+            }
             prop.shieldEnergy = prop.maxShieldEnergy;
             applyGymGarrison(pl, prop, defenderUids);
             sfx.playConstruction();
@@ -1252,14 +1429,7 @@ export default function App() {
             pl.energy = Math.max(0, pl.energy - energyCost);
 
             const defCount = mode === 'duel' ? 1 : 3;
-            const garrison = getGarrisonPokemon(owner, nodeId);
-            const defUids =
-              garrison.length > 0
-                ? pickBestTeamUids(owner, defCount, nodeId)
-                : pickBestTeamUids(owner, defCount);
-            const defMons: OwnedPokemon[] = defUids
-              .map((u) => owner.pokemon.find((m) => m.uid === u))
-              .filter((m): m is OwnedPokemon => Boolean(m));
+            const defMons = buildGymDefenseSquad(next, nodeId, owner, defCount);
 
             next.modal = {
               type: 'battle',
@@ -1271,6 +1441,8 @@ export default function App() {
                 tollAtStake: toll,
                 energyCost,
                 gymShieldBefore: mode === 'siege' ? prop.shieldEnergy : 0,
+                gymLevel: prop.level,
+                gymSpec: prop.specialization,
                 attackerTeamUids: teamUids,
                 defenderPokemon: defMons,
               },
@@ -1333,41 +1505,57 @@ export default function App() {
         );
       })()}
 
-      {/* 1C. Same-Tile Forced 1v1 Clash Intro Modal! */}
+      {/* 1C. Same-Tile Forced 1v1 Clash Intro Modal (Swap Pokémon + Live Type Matchup Preview!) */}
       {state.modal?.type === 'clashIntro' && (() => {
         const { opponentId, nodeId } = state.modal;
         const opp = state.players.find((p) => p.id === opponentId)!;
-        const myUid = pickBestTeamUids(activePlayer, 1)[0];
+        const myParty = getPartyPokemon(activePlayer);
+        const myPool = myParty.length > 0 ? myParty : activePlayer.pokemon;
+        const defaultUid = pickBestTeamUids(activePlayer, 1)[0];
+        const chosenUid = myPool.some((m) => m.uid === clashPickUid) ? clashPickUid : defaultUid;
+        const myMon = myPool.find((m) => m.uid === chosenUid) || myPool[0];
+
         const oppUid = pickBestTeamUids(opp, 1)[0];
-        const myMon = activePlayer.pokemon.find((m) => m.uid === myUid) || activePlayer.pokemon[0];
         const oppMon = opp.pokemon.find((m) => m.uid === oppUid) || opp.pokemon[0];
+        const oppSp = oppMon ? POKEMON_BY_ID[oppMon.speciesId] : null;
+        const oppTypeMeta = oppSp ? TYPE_META[oppSp.type] : null;
+
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-            <div className="n-plaque animate-pop-banner w-full max-w-xl overflow-hidden rounded-3xl text-center">
-              <div className="bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-6 py-4 text-white border-b-4 border-slate-900">
+            <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl text-center">
+              <div className="bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-6 py-4 text-white border-b-4 border-slate-950">
                 <div className="n-stroke text-3xl font-black">⚔️ 狹路相逢！1v1 單挑！</div>
-                <div className="mt-1 text-sm font-black text-amber-100">敗者付出現金 20% 並退後一格！</div>
+                <div className="mt-1 text-sm font-black text-amber-100">
+                  敗者付出 20% 現金並退後一格・點擊更換出戰寶可夢！
+                </div>
               </div>
-              <div className="p-6 flex items-center justify-around gap-4">
+
+              <div className="p-5 flex items-center justify-around gap-4">
                 <div className="flex flex-col items-center">
                   <img
                     src={TRAINER_BY_ID[activePlayer.trainerId].portrait}
                     alt=""
-                    className="h-20 w-20 rounded-full border-4 object-cover shadow-lg"
-                    style={{ borderColor: activePlayer.color }}
+                    className="h-18 w-18 rounded-2xl border-4 border-slate-950 object-cover shadow"
                   />
-                  <div className="mt-1 text-lg font-black text-slate-900">{activePlayer.name}</div>
-                  {myMon && (
-                    <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-emerald-400 bg-emerald-50 px-4 py-2">
-                      <img src={getPokemonArt(myMon.speciesId)} alt="" className="h-20 w-20 object-contain" />
-                      <span className="text-sm font-black text-slate-900">
-                        {POKEMON_BY_ID[myMon.speciesId].name}
-                      </span>
-                      <span className="text-xs font-black text-emerald-700">
-                        CP {calcPokemonCP(myMon, activePlayer.trainerId)}
-                      </span>
-                    </div>
-                  )}
+                  <div className="mt-1 text-base font-black text-slate-900">{activePlayer.name}</div>
+                  {myMon && (() => {
+                    const mSp = POKEMON_BY_ID[myMon.speciesId];
+                    const mMeta = TYPE_META[mSp.type];
+                    return (
+                      <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-emerald-600 bg-emerald-50 px-5 py-2.5">
+                        <img src={getPokemonArt(myMon.speciesId)} alt="" className="h-22 w-22 object-contain" />
+                        <span className="text-base font-black text-slate-900">{mSp.name}</span>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          <span className="rounded-full px-2 py-0.5 text-[11px] font-black text-white" style={{ background: mMeta.color }}>
+                            {mMeta.name}
+                          </span>
+                          <span className="text-xs font-black text-emerald-800">
+                            CP {calcPokemonCP(myMon, activePlayer.trainerId)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="n-stroke text-5xl font-black text-amber-500">VS</div>
@@ -1376,24 +1564,67 @@ export default function App() {
                   <img
                     src={TRAINER_BY_ID[opp.trainerId].portrait}
                     alt=""
-                    className="h-20 w-20 rounded-full border-4 object-cover shadow-lg"
-                    style={{ borderColor: opp.color }}
+                    className="h-18 w-18 rounded-2xl border-4 border-slate-950 object-cover shadow"
                   />
-                  <div className="mt-1 text-lg font-black text-slate-900">{opp.name}</div>
-                  {oppMon && (
-                    <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-rose-400 bg-rose-50 px-4 py-2">
-                      <img src={getPokemonArt(oppMon.speciesId)} alt="" className="h-20 w-20 object-contain -scale-x-100" />
-                      <span className="text-sm font-black text-slate-900">
-                        {POKEMON_BY_ID[oppMon.speciesId].name}
-                      </span>
-                      <span className="text-xs font-black text-rose-700">
-                        CP {calcPokemonCP(oppMon, opp.trainerId)}
-                      </span>
+                  <div className="mt-1 text-base font-black text-slate-900">{opp.name}</div>
+                  {oppMon && oppSp && oppTypeMeta && (
+                    <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-rose-600 bg-rose-50 px-5 py-2.5">
+                      <img src={getPokemonArt(oppMon.speciesId)} alt="" className="h-22 w-22 object-contain -scale-x-100" />
+                      <span className="text-base font-black text-slate-900">{oppSp.name}</span>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        <span className="rounded-full px-2 py-0.5 text-[11px] font-black text-white" style={{ background: oppTypeMeta.color }}>
+                          {oppTypeMeta.name}
+                        </span>
+                        <span className="text-xs font-black text-rose-800">
+                          CP {calcPokemonCP(oppMon, opp.trainerId)}
+                        </span>
+                      </div>
                     </div>
                   )}
                 </div>
               </div>
-              <div className="px-6 pb-6">
+
+              {/* Swappable Accompanying Party Strip with Live Type Matchup Badges! */}
+              <div className="px-5 pb-4">
+                <div className="flex gap-2.5 overflow-x-auto rounded-2xl border-3 border-slate-900/20 bg-white/80 p-2.5">
+                  {myPool.map((m) => {
+                    const sp = POKEMON_BY_ID[m.speciesId];
+                    const tMeta = TYPE_META[sp.type];
+                    const selected = m.uid === myMon?.uid;
+                    const adv = oppSp ? isSuperEffective(sp.type, oppSp.type) : false;
+                    const weak = oppSp ? isSuperEffective(oppSp.type, sp.type) : false;
+                    return (
+                      <button
+                        key={m.uid}
+                        onClick={() => {
+                          sfx.playClick();
+                          setClashPickUid(m.uid);
+                        }}
+                        className={`relative shrink-0 flex flex-col items-center rounded-2xl border-3 px-3 py-2 cursor-pointer transition ${
+                          selected
+                            ? 'border-emerald-600 bg-emerald-100 scale-105 shadow-md'
+                            : 'border-slate-300 bg-white opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        <span
+                          className={`mb-0.5 rounded-full px-2 py-0.5 text-[10px] font-black text-white ${
+                            adv ? 'bg-emerald-600' : weak ? 'bg-rose-600' : 'bg-slate-500'
+                          }`}
+                        >
+                          {adv ? '🔥 剋制!' : weak ? '⚠️ 被剋' : '⚔️ 均勢'}
+                        </span>
+                        <img src={getPokemonArt(m.speciesId)} alt="" className="h-12 w-12 object-contain" />
+                        <span className="text-xs font-black text-slate-900">{sp.name}</span>
+                        <span className="text-[10px] font-black" style={{ color: tMeta.color }}>
+                          {tMeta.name}・CP {calcPokemonCP(m, activePlayer.trainerId)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="px-5 pb-5">
                 <button
                   onClick={() => {
                     const next = cloneState(state);
@@ -1410,6 +1641,7 @@ export default function App() {
                         defenderPokemon: oppMon ? [oppMon] : [],
                       },
                     };
+                    setClashPickUid('');
                     setState(next);
                   }}
                   className="n-btn w-full rounded-2xl bg-gradient-to-b from-rose-500 to-red-700 py-4 text-2xl font-black text-white cursor-pointer"
@@ -1778,6 +2010,7 @@ export default function App() {
             if (!ctx) return;
 
             const atk = next.players.find((p) => p.id === ctx.attackerId)!;
+            atk.nextBattleBuff = undefined;
             atk.pokemon.forEach((m) => {
               if (attackerHpMap[m.uid] !== undefined) m.hp = attackerHpMap[m.uid];
             });
@@ -1849,7 +2082,8 @@ export default function App() {
               applyExpAndAdvance(next, atk, 150);
             } else {
               atk.winStreak = 0;
-              const penalty = Math.round(ctx.tollAtStake * 1.5);
+              const marketMult = prop?.specialization === 'market' ? 1.2 : 1.0;
+              const penalty = Math.round(ctx.tollAtStake * 1.5 * marketMult);
               atk.money -= penalty;
               def.money += penalty;
               triggerCoins(-penalty, atkIdx, defIdx);
@@ -2016,6 +2250,150 @@ export default function App() {
             setState(next);
           }}
           onClose={() => setDrawerTab(null)}
+        />
+      )}
+
+      {/* 14. Double-Click Gym / City Inspector Modal */}
+      {inspectNodeId !== null && (
+        <GymInspectModal
+          state={state}
+          nodeId={inspectNodeId}
+          onClose={() => setInspectNodeId(null)}
+        />
+      )}
+
+      {/* 15. Strategic Turn Item Bag Modal (Remote Dice, Rare Candy, Siege Horn, Fortress Shield, Roadblock!) */}
+      {showItemBag && (
+        <ItemBagModal
+          state={state}
+          player={activePlayer}
+          onUseRemoteDice={(steps) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.remoteDice <= 0) return;
+            pl.inventory.remoteDice -= 1;
+            next.diceValue = steps;
+            next.stepsRemaining = steps;
+            next.turnPhase = 'moving';
+            setShowItemBag(false);
+            sfx.playFanfare();
+            const curNode = NODE_BY_ID[pl.nodeId];
+            if (curNode.next.length > 1) {
+              next.modal = { type: 'fork', nodeId: curNode.id, options: curNode.next, stepsLeft: steps };
+              setState(next);
+            } else {
+              setState(next);
+              walkStep(next, curNode.id, curNode.next[0], steps - 1);
+            }
+          }}
+          onUseRareCandy={(monUid) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const mon = pl.pokemon.find((m) => m.uid === monUid);
+            if (!mon || pl.inventory.rareCandy <= 0) return;
+            pl.inventory.rareCandy -= 1;
+            const { evolved } = applyRareCandy(mon);
+            setShowItemBag(false);
+            sfx.playFanfare();
+            triggerConfetti();
+            if (evolved) {
+              sfx.playCry(evolved.toId);
+              next.modal = { type: 'evolution', playerId: pl.id, ...evolved };
+            } else {
+              showSplash({
+                image: './assets/events/evolution_candy.jpg',
+                badge: `🍬 Lv.${mon.level}！`,
+                subBadge: `${POKEMON_BY_ID[mon.speciesId].name} 升級成功`,
+                accent: 'linear-gradient(135deg, #0ea5e9, #8b5cf6)',
+                pokemonId: mon.speciesId,
+                autoCloseMs: 1500,
+              });
+            }
+            setState(next);
+          }}
+          onUseSiegeHorn={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.siegeHorn <= 0) return;
+            pl.inventory.siegeHorn -= 1;
+            pl.nextBattleBuff = { ...(pl.nextBattleBuff || {}), shieldPierce: 0.5 };
+            setShowItemBag(false);
+            sfx.playFanfare();
+            showSplash({
+              image: './assets/events/trainer_skill.jpg',
+              badge: `📯 破城號角！`,
+              subBadge: '下場攻館炸碎 50% 護盾',
+              accent: 'linear-gradient(135deg, #dc2626, #f59e0b)',
+              trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
+              autoCloseMs: 1500,
+            });
+            setState(next);
+          }}
+          onUseFortressShield={(nodeId) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const prop = next.properties[nodeId];
+            if (!prop || pl.inventory.fortressShield <= 0) return;
+            pl.inventory.fortressShield -= 1;
+            prop.shieldEnergy = prop.maxShieldEnergy;
+            pl.pokemon.forEach((m) => {
+              if (m.assignedNodeId === nodeId) m.hp = m.maxHp;
+            });
+            setShowItemBag(false);
+            sfx.playFanfare();
+            showSplash({
+              image: './assets/events/gym_victory.jpg',
+              badge: `🛡️ 固守結界！`,
+              subBadge: `${NODE_BY_ID[nodeId].name} 滿盾滿血`,
+              accent: 'linear-gradient(135deg, #0284c7, #0ea5e9)',
+              autoCloseMs: 1500,
+            });
+            setState(next);
+          }}
+          onUseRoadblock={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.roadblock <= 0) return;
+            pl.inventory.roadblock -= 1;
+            const cur = NODE_BY_ID[pl.nodeId];
+            const n1 = cur.next[0];
+            const targetId = NODE_BY_ID[n1]?.next[0] ?? n1;
+            if (!next.roadblocks) next.roadblocks = [];
+            if (!next.roadblocks.includes(targetId)) next.roadblocks.push(targetId);
+            setShowItemBag(false);
+            sfx.playConstruction();
+            showSplash({
+              image: './assets/events/trap_toll.jpg',
+              badge: `🚧 設置路障！`,
+              subBadge: NODE_BY_ID[targetId].name,
+              accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
+              autoCloseMs: 1450,
+            });
+            setState(next);
+          }}
+          onUsePotion={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.potion <= 0) return;
+            pl.inventory.potion -= 1;
+            pl.pokemon.forEach((m) => (m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.6))));
+            setShowItemBag(false);
+            sfx.playCheer();
+            flashBanner('💖 全隊 HP +60%！');
+            setState(next);
+          }}
+          onUseEnergyDrink={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.energyDrink <= 0) return;
+            pl.inventory.energyDrink -= 1;
+            pl.energy = Math.min(pl.maxEnergy, pl.energy + 120);
+            setShowItemBag(false);
+            sfx.playCheer();
+            flashBanner('⚡ 能量 +120！');
+            setState(next);
+          }}
+          onClose={() => setShowItemBag(false)}
         />
       )}
     </div>
