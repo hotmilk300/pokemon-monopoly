@@ -245,6 +245,8 @@ export interface EventCard {
   bgTint: string;
   description: string;
   pokemonArtId?: number;
+  illustration?: string;
+  isCustomArt?: boolean;
   choices?: {
     label: string;
     sublabel: string;

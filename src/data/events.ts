@@ -9,6 +9,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🎓',
     bgTint: '#FEF3C7',
     pokemonArtId: 1,
+    illustration: './assets/events/payday_coins.jpg',
     description: '大木博士稱讚你的圖鑑調查進度，頒發研究補助並贈送精靈球！',
     effect: () => ({
       moneyDelta: 1200,
@@ -24,6 +25,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '💖',
     bgTint: '#FCE7F3',
     pokemonArtId: 113,
+    illustration: './assets/events/center_heal.jpg',
+    isCustomArt: true,
     description: '吉利蛋推著補給車經過！免費幫你全隊回滿體力並補充能量！',
     effect: () => ({
       healAll: true,
@@ -38,6 +41,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🚀',
     bgTint: '#F3E8FF',
     pokemonArtId: 52,
+    illustration: './assets/events/rocket_shock.jpg',
+    isCustomArt: true,
     description: '「既然你誠心誠意地發問了…」火箭隊攔住去路要收過路費！',
     effect: ({ isRocket }) => ({
       moneyDelta: isRocket ? 500 : -800,
@@ -53,6 +58,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '✨',
     bgTint: '#FDF2F8',
     pokemonArtId: 151,
+    illustration: './assets/scenes/mew_shrine.jpg',
     description: '天空劃過粉紅色的神秘光芒，你撿到了夢幻遺跡的古老線索！',
     effect: () => ({
       mewClue: true,
@@ -67,6 +73,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🔮',
     bgTint: '#EDE9FE',
     pokemonArtId: 151,
+    illustration: './assets/scenes/mew_shrine.jpg',
     description: '路邊的古代石碑發光了！上面刻著前往「夢幻遺跡神殿」的暗號！',
     effect: () => ({
       mewClue: true,
@@ -81,6 +88,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '😴',
     bgTint: '#E0F2FE',
     pokemonArtId: 143,
+    illustration: './assets/events/trap_toll.jpg',
     description: '卡比獸打呼嚕擋住整條道路！你只好原地露營陪牠一起吃樹果，下回合休息一次，但全隊吃飽獲得滿滿經驗！',
     effect: () => ({
       skipTurn: true,
@@ -96,6 +104,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🌀',
     bgTint: '#F3E8FF',
     pokemonArtId: 63,
+    illustration: './assets/destiny/abra_teleport.jpg',
+    isCustomArt: true,
     description: '咻一聲！一陣超能力光芒把你直接傳送到石英高原聯盟大門前！',
     effect: () => ({
       teleportNodeId: 26,
@@ -110,6 +120,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🌬️',
     bgTint: '#ECFCCB',
     pokemonArtId: 18,
+    illustration: './assets/destiny/pidgeot_tailwind.jpg',
+    isCustomArt: true,
     description: '強勁的順風推著你前進，本回合可以免費再擲一次骰子！',
     effect: () => ({
       extraRoll: true,
@@ -124,6 +136,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🌠',
     bgTint: '#E0E7FF',
     pokemonArtId: 35,
+    illustration: './assets/destiny/meteor_shower.jpg',
+    isCustomArt: true,
     description: '滿天流星灑落神秘能量，全隊寶可夢都受到鼓舞大幅成長！',
     effect: () => ({
       expAll: 180,
@@ -138,6 +152,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '💎',
     bgTint: '#FEF9C3',
     pokemonArtId: 142,
+    illustration: './assets/destiny/fossil_dig.jpg',
+    isCustomArt: true,
     description: '在路邊岩石縫裡挖到了珍稀化石與金珠，賣給博物館賺翻了！',
     effect: () => ({
       moneyDelta: 1600,
@@ -151,6 +167,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🍓',
     bgTint: '#FFE4E6',
     pokemonArtId: 25,
+    illustration: './assets/destiny/berry_harvest.jpg',
+    isCustomArt: true,
     description: '皮卡丘帶你找到滿滿的樹果樹，採收了超甜的金色蔓莓！',
     effect: () => ({
       grantItem: 'goldenRazz',
@@ -166,6 +184,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🧸',
     bgTint: '#EDE9FE',
     pokemonArtId: 94,
+    illustration: './assets/destiny/found_doll.jpg',
+    isCustomArt: true,
     description: '耿鬼惡作劇留下了一個替身娃娃，拿去交換中心也許有大用處喔…',
     effect: () => ({
       grantItem: 'substituteDoll',
@@ -180,6 +200,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '📋',
     bgTint: '#FFEDD5',
     pokemonArtId: 81,
+    illustration: './assets/scenes/boss_gate.jpg',
     description: '聯盟審查官來檢查你的訓練裝備，需繳交一點維護規費。',
     effect: ({ isRocket }) => ({
       moneyDelta: isRocket ? -350 : -700,
@@ -193,6 +214,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🎟️',
     bgTint: '#DCFCE7',
     pokemonArtId: 115,
+    illustration: './assets/scenes/wild_forest.jpg',
     description: '園長熱情邀請你直飛狩獵地帶，並附贈 2 顆高級球！',
     effect: () => ({
       teleportNodeId: 21,
@@ -208,6 +230,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🎉',
     bgTint: '#FEF3C7',
     pokemonArtId: 133,
+    illustration: './assets/scenes/town_plaza.jpg',
     description: '街頭舉辦伊布派對！觀眾歡呼加油，幫你灌滿滿滿的戰鬥能量！',
     effect: () => ({
       energyDelta: 180,
@@ -222,6 +245,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '⚡',
     bgTint: '#FEF9C3',
     pokemonArtId: 125,
+    illustration: './assets/events/trainer_skill.jpg',
     description: '電擊獸幫你的裝備充飽電，還送你一顆高速前進的超級球骰！',
     effect: () => ({
       energyDelta: 150,
@@ -237,6 +261,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🎤',
     bgTint: '#FCE7F3',
     pokemonArtId: 39,
+    illustration: './assets/scenes/league_review.jpg',
     description: '胖丁拿起麥克風唱歌，大家睡得香甜，臉上被畫了塗鴉但精神百倍！',
     effect: () => ({
       healAll: true,
@@ -252,6 +277,7 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🎩',
     bgTint: '#FFEDD5',
     pokemonArtId: 129,
+    illustration: './assets/scenes/shop_manga.jpg',
     description: '戴墨鏡的大叔說只要 ₽500 就能買「保證致富神秘包」，要賭一把嗎？',
     choices: [
       { label: '花 ₽500 賭一把！', sublabel: '有機會翻倍拿大獎或高級球骰', outcome: 'risk' },
@@ -269,6 +295,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '😈',
     bgTint: '#F3E8FF',
     pokemonArtId: 94,
+    illustration: './assets/destiny/gengar_bet.jpg',
+    isCustomArt: true,
     description: '耿鬼笑嘻嘻地要跟你賭一把：贏了送你滿滿能量與金幣，輸了會被嚇掉一點錢！',
     choices: [
       { label: '接受耿鬼的挑戰！', sublabel: '60% 贏 ₽1,500＋100⚡，40% 掉 ₽600', outcome: 'risk' },
@@ -287,6 +315,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🥊',
     bgTint: '#FFEDD5',
     pokemonArtId: 68,
+    illustration: './assets/destiny/dojo_sparring.jpg',
+    isCustomArt: true,
     description: '怪力邀請你的寶可夢切磋拳腳，大家戰力瞬間暴漲！',
     effect: () => ({
       expAll: 240,
@@ -300,6 +330,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '🌊',
     bgTint: '#DBEAFE',
     pokemonArtId: 131,
+    illustration: './assets/destiny/lapras_ferry.jpg',
+    isCustomArt: true,
     description: '溫柔的拉普拉斯送你高級球骰與煙霧彈，祝你旅途順利！',
     effect: () => ({
       grantItem: 'ultraDice',
@@ -316,6 +348,8 @@ export const EVENT_CARDS: EventCard[] = [
     emoji: '👁️',
     bgTint: '#EDE9FE',
     pokemonArtId: 150,
+    illustration: './assets/destiny/mewtwo_pressure.jpg',
+    isCustomArt: true,
     description: '遠方傳來令人震撼的超能力波動，但同時讓你發現了隱藏的夢幻線索與能量！',
     effect: () => ({
       mewClue: true,

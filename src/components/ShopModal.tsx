@@ -29,26 +29,22 @@ export const ShopModal: React.FC<ShopModalProps> = ({ player, nodeName, onBuy, o
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
-      <div className="w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-white bg-sky-950 shadow-2xl">
-        {/* Poké Mart Counter Visual Banner (matching Reference Photo #5!) */}
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
+      <div className="n-plaque animate-pop-banner w-full max-w-4xl overflow-hidden rounded-3xl">
+        {/* Hand-Drawn Manga Poké Mart Counter Banner! */}
         <div
-          className="relative h-48 bg-cover bg-center p-4 flex items-end justify-between"
-          style={{ backgroundImage: `url('./assets/scene/shop.webp')` }}
+          className="relative h-44 bg-cover bg-center p-4 flex items-end justify-between border-b-4 border-slate-950"
+          style={{ backgroundImage: `url('./assets/scenes/shop_manga.jpg')` }}
         >
-          <div className="flex items-end gap-3">
-            <img
-              src="./assets/scene/shopkeeper.webp"
-              alt=""
-              className="h-40 w-auto object-contain drop-shadow-2xl"
-            />
-            <div className="mb-4 rounded-2xl border-3 border-sky-500 bg-white px-4 py-2.5 shadow-xl">
-              <div className="text-xs font-black text-sky-600">{nodeName}</div>
-              <div className="text-base font-black text-slate-900">{speech}</div>
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-slate-950/20" />
+          <div className="relative z-10 flex items-end gap-3">
+            <div className="rounded-2xl border-4 border-slate-950 bg-white/95 px-4 py-2.5 shadow-[4px_4px_0_#0f172a]">
+              <div className="text-xs font-black text-sky-700">🏪 {nodeName}</div>
+              <div className="text-base font-black text-slate-950">{speech}</div>
             </div>
           </div>
 
-          <div className="mb-2 flex flex-col items-end gap-2">
+          <div className="relative z-10 flex flex-col items-end gap-2">
             <div className="n-hud-pill flex items-center gap-2 rounded-full px-4 py-1.5 text-lg font-black text-amber-300">
               <CoinIcon className="w-6 h-6" />
               <span>{player.money.toLocaleString()}</span>

@@ -1839,11 +1839,15 @@ export default function App() {
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
             <div className="n-plaque animate-pop-banner w-full max-w-md overflow-hidden rounded-3xl text-center">
               <div
-                className="px-6 py-4 text-white border-b-4 border-slate-900"
-                style={{ background: `linear-gradient(125deg, ${owner.color}, #1e293b)` }}
+                className="relative h-32 flex flex-col items-center justify-end px-6 py-4 text-white border-b-4 border-slate-950 bg-cover bg-center"
+                style={{ backgroundImage: `url('./assets/scenes/town_plaza.jpg')` }}
               >
-                <div className="n-stroke text-3xl font-black">{node.name}</div>
-                <div className="mt-1 text-base font-black text-amber-200">
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{ background: `linear-gradient(180deg, ${owner.color}55 0%, rgba(15,23,42,0.82) 100%)` }}
+                />
+                <div className="n-stroke relative z-10 text-3xl font-black">{node.name}</div>
+                <div className="relative z-10 mt-1 rounded-full bg-black/45 px-3 py-0.5 text-sm font-black text-amber-200">
                   {owner.name} 的城鎮 {'★'.repeat(prop?.level || 1)}
                 </div>
               </div>
@@ -2286,15 +2290,21 @@ export default function App() {
         />
       )}
 
-      {/* 6. Mew Shrine Modal */}
+      {/* 6. Mew Shrine Modal (Hand-Drawn Manga Mew Shrine Scene!) */}
       {state.modal?.type === 'mewShrine' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
           <div className="n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
-            <div className="bg-gradient-to-r from-pink-500 to-purple-600 p-4 text-white border-b-4 border-slate-900">
-              <div className="n-stroke text-2xl font-black">夢幻遺跡神殿</div>
+            <div
+              className="relative h-48 bg-cover bg-center flex items-end justify-center p-4 text-white border-b-4 border-slate-950"
+              style={{ backgroundImage: `url('./assets/scenes/mew_shrine.jpg')` }}
+            >
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-purple-950/85 via-transparent to-purple-950/20" />
+              <div className="n-stroke relative z-10 text-3xl font-black">✨ 夢幻遺跡神殿</div>
             </div>
             <div className="p-5 flex flex-col items-center">
-              <img src="./assets/buildings/shrine.png" alt="" className="h-32 w-32 object-contain" />
+              <div className="rounded-full border-3 border-slate-950 bg-pink-100 px-4 py-1 text-sm font-black text-purple-900">
+                夢幻線索進度：{activePlayer.mewClues} / 3
+              </div>
               {state.ownedFamilies[151] ? (
                 <button
                   onClick={() => {
@@ -2347,14 +2357,18 @@ export default function App() {
         </div>
       )}
 
-      {/* 7. Indigo Plateau Boss Gate Modal */}
+      {/* 7. Indigo Plateau Boss Gate Modal (Hand-Drawn Manga Indigo Plateau Gates!) */}
       {state.modal?.type === 'bossGate' && (() => {
         const check = canUnlockFinalBoss(state, activePlayer);
         return (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
             <div className="n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden text-center">
-              <div className="bg-gradient-to-r from-amber-500 to-red-600 p-4 text-white border-b-4 border-slate-900">
-                <div className="n-stroke text-2xl font-black">石英高原・聯盟大門</div>
+              <div
+                className="relative h-48 bg-cover bg-center flex items-end justify-center p-4 text-white border-b-4 border-slate-950"
+                style={{ backgroundImage: `url('./assets/scenes/boss_gate.jpg')` }}
+              >
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-amber-950/20" />
+                <div className="n-stroke relative z-10 text-3xl font-black">👑 石英高原・聯盟大門</div>
               </div>
               <div className="p-5 flex flex-col items-center">
                 <div className="flex items-end justify-center gap-3 my-2">
@@ -2535,23 +2549,29 @@ export default function App() {
         );
       })()}
 
-      {/* 9. Evolution Celebration Modal */}
+      {/* 9. Evolution Celebration Modal (Hand-Drawn Manga Evolution Vortex!) */}
       {state.modal?.type === 'evolution' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
           <div className="n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
-            <div className="bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 p-4 text-white border-b-4 border-slate-900">
-              <div className="n-stroke text-2xl font-black">進化成功！</div>
+            <div className="bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 p-3.5 text-white border-b-4 border-slate-950">
+              <div className="n-stroke text-3xl font-black">✨ 進化成功！</div>
             </div>
-            <div className="p-6 flex flex-col items-center">
-              <div className="flex items-center gap-4">
-                <img src={getPokemonArt(state.modal.fromId)} alt="" className="h-24 w-24 opacity-55 object-contain" />
-                <span className="text-3xl font-black text-amber-500">➔</span>
-                <img src={getPokemonArt(state.modal.toId)} alt="" className="h-36 w-36 object-contain drop-shadow-2xl animate-bob" />
+            <div
+              className="relative p-6 flex flex-col items-center bg-cover bg-center"
+              style={{ backgroundImage: `url('./assets/scenes/evolution_burst.jpg')` }}
+            >
+              <div className="pointer-events-none absolute inset-0 bg-slate-950/25" />
+              <div className="relative z-10 flex items-center gap-4">
+                <img src={getPokemonArt(state.modal.fromId)} alt="" className="h-24 w-24 opacity-65 object-contain drop-shadow-lg" />
+                <span className="n-stroke text-4xl font-black text-amber-300">➔</span>
+                <img src={getPokemonArt(state.modal.toId)} alt="" className="h-36 w-36 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.75)] animate-bob" />
               </div>
-              <div className="mt-3 text-2xl font-black text-slate-900">{state.modal.monName}</div>
+              <div className="n-stroke relative z-10 mt-3 text-3xl font-black text-white">{state.modal.monName}</div>
+            </div>
+            <div className="p-4">
               <button
                 onClick={() => advanceTurn(state)}
-                className="n-btn mt-5 w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-lg font-black text-white cursor-pointer"
+                className="n-btn w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-xl font-black text-white cursor-pointer"
               >
                 <span className="n-stroke-sm">確認</span>
               </button>
@@ -2560,12 +2580,16 @@ export default function App() {
         </div>
       )}
 
-      {/* 10. League Review Modal */}
+      {/* 10. League Review Modal (Hand-Drawn Manga Stadium Podium Banner!) */}
       {state.modal?.type === 'leagueReview' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
           <div className="n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden">
-            <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-4 text-center text-white border-b-4 border-slate-900">
-              <div className="n-stroke text-2xl font-black">第 {state.modal.round} 輪・聯盟評比</div>
+            <div
+              className="relative h-36 bg-cover bg-center flex items-end justify-center p-4 text-center text-white border-b-4 border-slate-950"
+              style={{ backgroundImage: `url('./assets/scenes/league_review.jpg')` }}
+            >
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-indigo-950/25" />
+              <div className="n-stroke relative z-10 text-3xl font-black">🏆 第 {state.modal.round} 輪・聯盟評比</div>
             </div>
             <div className="p-5 space-y-2.5">
               {state.modal.rankings.map((r, i) => {

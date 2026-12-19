@@ -175,62 +175,66 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
   const currentSpecDef = GYM_SPECS.find((s) => s.id === prop.specialization);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px]">
-      <div className="n-plaque animate-pop-banner w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl">
-        {/* Dramatic Game Crest Header (Enlarged for Kids!) */}
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 sm:p-3 backdrop-blur-[2px]">
+      <div className="n-plaque animate-pop-banner w-full max-w-2xl max-h-[94vh] flex flex-col overflow-hidden rounded-3xl">
+        {/* Hand-Drawn Manga Gym Arena / Kanto Town Plaza Scenic Header (Sticky Top — Never Clipped!) */}
         <div
-          className="relative flex items-center justify-between px-6 py-4 text-white border-b-4 border-slate-900"
+          className="relative shrink-0 flex items-center justify-between px-5 py-3 text-white border-b-4 border-slate-950 bg-cover bg-center"
           style={{
-            background: owner
-              ? `linear-gradient(125deg, ${owner.color} 0%, #1e293b 100%)`
-              : isGym
-                ? `linear-gradient(125deg, ${TYPE_META[node.gymType || 'normal'].color} 0%, #d97706 100%)`
-                : 'linear-gradient(125deg, #0284c7 0%, #1d4ed8 100%)',
+            backgroundImage: `url('${isGym ? './assets/scenes/gym_interior.jpg' : './assets/scenes/town_plaza.jpg'}')`,
           }}
         >
-          <div className="flex items-center gap-4">
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: owner
+                ? `linear-gradient(115deg, ${owner.color}dd 0%, rgba(15,23,42,0.72) 60%, rgba(15,23,42,0.45) 100%)`
+                : 'linear-gradient(115deg, rgba(15,23,42,0.78) 0%, rgba(15,23,42,0.42) 65%, rgba(15,23,42,0.25) 100%)',
+            }}
+          />
+          <div className="relative z-10 flex items-center gap-3.5">
             <img
               src={getPlotImg(currentLvl)}
               alt=""
-              className="h-24 w-24 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)]"
+              className="h-20 w-20 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.55)]"
             />
             <div>
               <div className="flex items-center gap-2">
-                <span className="n-stroke text-3xl font-black tracking-wide">{node.name}</span>
+                <span className="n-stroke text-2xl sm:text-3xl font-black tracking-wide">{node.name}</span>
                 {justCaptured && (
-                  <span className="rounded-full border-2 border-white bg-emerald-500 px-3 py-0.5 text-sm font-black shadow">
+                  <span className="rounded-full border-2 border-white bg-emerald-500 px-3 py-0.5 text-xs font-black shadow">
                     🎉 佔領成功！
                   </span>
                 )}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {owner ? (
                   <>
-                    <div className="flex items-center gap-1.5 rounded-full border-2 border-white bg-black/35 px-3 py-0.5 text-sm font-black">
+                    <div className="flex items-center gap-1.5 rounded-full border-2 border-white bg-black/45 px-2.5 py-0.5 text-xs sm:text-sm font-black">
                       <img
                         src={TRAINER_BY_ID[owner.trainerId].portrait}
                         alt=""
-                        className="h-6 w-6 rounded-full object-cover"
+                        className="h-5 w-5 rounded-full object-cover object-top"
                       />
                       <span>{owner.name}</span>
                     </div>
-                    <span className="rounded-full border-2 border-amber-200 bg-amber-500 px-3 py-0.5 text-sm font-black text-white">
+                    <span className="rounded-full border-2 border-amber-200 bg-amber-500 px-2.5 py-0.5 text-xs sm:text-sm font-black text-white">
                       {'★'.repeat(prop.level)}
                     </span>
                     {isGym && (
-                      <span className="flex items-center gap-1 rounded-full border-2 border-sky-200 bg-sky-600 px-3 py-0.5 text-sm font-black text-white">
-                        <ShieldIcon className="w-4 h-4" />
+                      <span className="flex items-center gap-1 rounded-full border-2 border-sky-200 bg-sky-600 px-2.5 py-0.5 text-xs sm:text-sm font-black text-white">
+                        <ShieldIcon className="w-3.5 h-3.5" />
                         {prop.shieldEnergy}
                       </span>
                     )}
                     {currentSpecDef && (
-                      <span className="rounded-full border-2 border-white bg-purple-600 px-3 py-0.5 text-sm font-black">
+                      <span className="rounded-full border-2 border-white bg-purple-600 px-2.5 py-0.5 text-xs sm:text-sm font-black">
                         {currentSpecDef.icon} {currentSpecDef.name}
                       </span>
                     )}
                   </>
                 ) : (
-                  <span className="rounded-full border-2 border-white/80 bg-black/25 px-3.5 py-0.5 text-sm font-black">
+                  <span className="rounded-full border-2 border-white/85 bg-black/40 px-3 py-0.5 text-xs sm:text-sm font-black">
                     {isGym ? '🏟️ 空道館地' : '🏠 空城鎮地'}・{node.region}
                   </span>
                 )}
@@ -242,13 +246,13 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
             <img
               src={getPokemonArt(enemyDefenders[0].speciesId)}
               alt=""
-              className="h-24 w-24 object-contain drop-shadow-xl animate-bob"
+              className="relative z-10 h-20 w-20 object-contain drop-shadow-xl animate-bob"
             />
           )}
         </div>
 
-        {/* Tactile Visual Action Area */}
-        <div className="p-5 space-y-4">
+        {/* Tactile Visual Action Area (Scrollable body keeps manga header always visible!) */}
+        <div className="overflow-y-auto p-4 space-y-3">
           {/* ===== 1. UNOWNED PLOT (Gym vs City) ===== */}
           {!owner && (
             <>

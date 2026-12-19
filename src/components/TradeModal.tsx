@@ -71,14 +71,19 @@ export const TradeModal: React.FC<TradeModalProps> = ({
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
       <div className="n-plaque animate-pop-banner w-full max-w-4xl overflow-hidden rounded-3xl">
-        <div className="flex items-center justify-between bg-gradient-to-r from-cyan-600 to-teal-600 px-5 py-3.5 text-white border-b-4 border-slate-900">
-          <div className="flex items-center gap-3">
-            <img src="./assets/buildings/trade.png" alt="" className="h-14 w-14 object-contain" />
-            <div className="n-stroke text-2xl font-black">連線交換中心</div>
+        {/* Hand-Drawn Manga Link Trade Center Banner! */}
+        <div
+          className="relative h-32 flex items-end justify-between bg-cover bg-center px-5 py-3.5 text-white border-b-4 border-slate-950"
+          style={{ backgroundImage: `url('./assets/scenes/trade_manga.jpg')` }}
+        >
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/25 to-transparent" />
+          <div className="relative z-10 flex items-center gap-3">
+            <img src="./assets/buildings/trade.png" alt="" className="h-14 w-14 object-contain drop-shadow-lg" />
+            <div className="n-stroke text-3xl font-black">連線交換中心</div>
           </div>
           <button
             onClick={onClose}
-            className="n-btn rounded-xl bg-slate-800 px-5 py-1.5 text-sm font-black text-white cursor-pointer"
+            className="n-btn relative z-10 rounded-xl bg-slate-900 px-5 py-1.5 text-sm font-black text-white cursor-pointer"
           >
             離開
           </button>

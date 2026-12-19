@@ -40,6 +40,28 @@ const CORE_ASSETS: Record<string, string> = {
   ev_clash: './assets/events/clash_showdown.jpg',
   ev_evo: './assets/events/evolution_candy.jpg',
   ev_trap: './assets/events/trap_toll.jpg',
+  // All 10 Hand-Drawn Manga Scene Banners
+  sc_shop: './assets/scenes/shop_manga.jpg',
+  sc_trade: './assets/scenes/trade_manga.jpg',
+  sc_wild_forest: './assets/scenes/wild_forest.jpg',
+  sc_wild_coast: './assets/scenes/wild_coast_cave.jpg',
+  sc_mew_shrine: './assets/scenes/mew_shrine.jpg',
+  sc_boss_gate: './assets/scenes/boss_gate.jpg',
+  sc_gym_interior: './assets/scenes/gym_interior.jpg',
+  sc_town_plaza: './assets/scenes/town_plaza.jpg',
+  sc_league_review: './assets/scenes/league_review.jpg',
+  sc_evolution_burst: './assets/scenes/evolution_burst.jpg',
+  // Custom Hand-Drawn Destiny Event Illustrations
+  ds_abra: './assets/destiny/abra_teleport.jpg',
+  ds_pidgeot: './assets/destiny/pidgeot_tailwind.jpg',
+  ds_meteor: './assets/destiny/meteor_shower.jpg',
+  ds_fossil: './assets/destiny/fossil_dig.jpg',
+  ds_berry: './assets/destiny/berry_harvest.jpg',
+  ds_doll: './assets/destiny/found_doll.jpg',
+  ds_gengar: './assets/destiny/gengar_bet.jpg',
+  ds_dojo: './assets/destiny/dojo_sparring.jpg',
+  ds_lapras: './assets/destiny/lapras_ferry.jpg',
+  ds_mewtwo: './assets/destiny/mewtwo_pressure.jpg',
 };
 
 const TRAINER_IDS = ['ash', 'red', 'misty', 'rocket', 'cynthia', 'brock', 'sabrina', 'lance'];

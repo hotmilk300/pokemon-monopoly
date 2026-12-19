@@ -57,6 +57,13 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
     if (sp) sfx.playCry(sp.id);
   }, [sp]);
 
+  const wildSceneBg =
+    isMew
+      ? './assets/scenes/mew_shrine.jpg'
+      : sp && (sp.type === 'water' || sp.type === 'rock' || sp.type === 'fire' || sp.type === 'dragon' || sp.type === 'psychic')
+        ? './assets/scenes/wild_coast_cave.jpg'
+        : './assets/scenes/wild_forest.jpg';
+
   // Training Grounds when all base wild Pokémon have been collected
   if (isTraining || !sp) {
     return (
@@ -64,7 +71,7 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
         <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
           <div
             className="relative h-64 bg-cover bg-center p-5 flex flex-col justify-between"
-            style={{ backgroundImage: `url('./assets/scene/forest.webp')` }}
+            style={{ backgroundImage: `url('./assets/scenes/wild_forest.jpg')` }}
           >
             <div className="n-stroke w-fit rounded-full border-3 border-white bg-emerald-600/95 px-5 py-1.5 text-xl font-black text-white shadow-xl">
               {nodeName}・特訓場
@@ -195,8 +202,8 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
         <div
-          className="relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-white bg-cover bg-center p-4 shadow-2xl"
-          style={{ backgroundImage: `url('./assets/scene/forest.webp')` }}
+          className="relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-slate-950 bg-cover bg-center p-4 shadow-[8px_8px_0_#0f172a]"
+          style={{ backgroundImage: `url('${wildSceneBg}')` }}
         >
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-3 rounded-full border-3 border-white bg-white/95 px-5 py-2 shadow-xl">
@@ -234,10 +241,10 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
       <div className="relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-white shadow-2xl">
-        {/* Clean Wild Forest Encounter Scene */}
+        {/* Hand-Drawn Manga Wild Encounter Scene */}
         <div
           className="relative h-[500px] w-full bg-cover bg-center overflow-hidden"
-          style={{ backgroundImage: `url('./assets/scene/forest.webp')` }}
+          style={{ backgroundImage: `url('${wildSceneBg}')` }}
         >
           {/* Top-Left Wild Name Plate */}
           <div className="absolute left-4 top-4 flex items-center gap-3 rounded-full border-3 border-white bg-white/95 px-5 py-2.5 shadow-xl">
