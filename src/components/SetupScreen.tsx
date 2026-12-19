@@ -93,7 +93,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-1 rounded-xl border-[2.5px] border-[#3B3532] bg-[#FAF6EE] p-1 text-xs font-black text-[#3B3532] shadow-[3px_3px_0_#3B3532]">
-            {[15, 20, 25, 0].map((r) => (
+            {[20, 40, 60, 0].map((r) => (
               <button
                 key={r}
                 onClick={() => {
@@ -104,7 +104,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   maxRounds === r ? 'bg-[#3B3532] text-[#F2DFB0]' : 'hover:bg-[#EFE5D1]'
                 }`}
               >
-                {r === 0 ? '無盡' : `${r}輪`}
+                {r === 0 ? '無限' : `${r}輪`}
               </button>
             ))}
           </div>
