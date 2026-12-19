@@ -63,7 +63,7 @@ export const TRAINERS: TrainerDef[] = [
     lightColor: '#F3E5F5',
     partnerId: 52, // 喵喵
     passiveName: '火箭隊的幹勁',
-    passiveDesc: '開局多抽 1 隻＋替身娃娃・偷換 +15%',
+    passiveDesc: '開局多抽 1 隻＋替身娃娃・偷換 +12%',
     activeName: '好討厭的感覺！',
     activeDesc: '隨機偷對手 ₽500＋超級球或煙霧彈 ×1',
     activeCooldown: 6,
@@ -81,7 +81,7 @@ export const TRAINERS: TrainerDef[] = [
     lightColor: '#FFFDE7',
     partnerId: 443, // 圓陸鯊 (小孩指定必有!)
     passiveName: '冠軍氣場',
-    passiveDesc: '開局菁英 4 隻・全隊攻 +4%・收服 +12%',
+    passiveDesc: '開局菁英 4 隻・全隊攻 +4%・維護費 -35%・收服 +12%',
     activeName: '龍星覺醒',
     activeDesc: '下場戰鬥全隊傷害 +30%＋80⚡',
     activeCooldown: 5,

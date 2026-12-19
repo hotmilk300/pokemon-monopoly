@@ -113,8 +113,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 }`}
               />
 
-              {/* Subtle Bottom Comic Contrast Gradient */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent" />
+              {/* Comic Contrast Gradient for Crisp Skill Descriptions */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-slate-950/95 via-slate-950/80 to-transparent" />
 
               {/* Top-Left Comic Player Seat Badge (P1..P4) */}
               {selected && (
@@ -128,19 +128,19 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 </div>
               )}
 
-              {/* Bottom-Right Partner Pokémon Pop-Out */}
-              <div className="pointer-events-none absolute bottom-1.5 right-2 flex flex-col items-center">
+              {/* Top-Right Partner Pokémon Pop-Out (Leaves Full Bottom Width Clean for Skills!) */}
+              <div className="pointer-events-none absolute right-2 top-2 flex flex-col items-center">
                 <img
                   src={getPokemonArt(t.partnerId)}
                   alt={partner.name}
-                  className={`h-16 w-16 sm:h-20 sm:w-20 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.65)] transition-transform ${
+                  className={`h-16 w-16 sm:h-20 sm:w-20 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.75)] transition-transform ${
                     selected ? 'animate-bob scale-105' : 'opacity-85 group-hover:scale-105'
                   }`}
                 />
               </div>
 
-              {/* Bottom-Left Bold Manga Name & Passive Tag */}
-              <div className="pointer-events-none absolute bottom-2 left-2.5 right-20">
+              {/* Bottom Bold Manga Name + Passive & Active Skill Explanations */}
+              <div className="pointer-events-none absolute inset-x-2.5 bottom-2 space-y-1">
                 <div className="flex items-center gap-1.5">
                   <span className="n-stroke text-xl sm:text-2xl font-black text-white leading-none">
                     {t.name}
@@ -149,8 +149,16 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     {partner.name}
                   </span>
                 </div>
-                <div className="mt-1 inline-block rounded-lg bg-black/65 px-2 py-0.5 text-[11px] font-black text-amber-200 backdrop-blur-[1px]">
-                  {t.passiveName}
+
+                <div className="rounded-lg bg-black/65 px-2 py-1 text-[11px] leading-snug backdrop-blur-[1px] space-y-0.5">
+                  <div className="font-black text-amber-300">
+                    ★ {t.passiveName}：
+                    <span className="font-bold text-amber-50">{t.passiveDesc}</span>
+                  </div>
+                  <div className="font-black text-sky-300">
+                    ⚡ {t.activeName} (CD {t.activeCooldown})：
+                    <span className="font-bold text-white">{t.activeDesc}</span>
+                  </div>
                 </div>
               </div>
             </button>
