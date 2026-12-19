@@ -27,7 +27,7 @@ import { WildCatchModal } from './components/WildCatchModal';
 import { EVENT_CARDS } from './data/events';
 import { KANTO_NODES, NODE_BY_ID } from './data/mapKanto';
 import { getPokemonArt, isSuperEffective, POKEMON_BY_ID, TYPE_META } from './data/pokemon';
-import { TRAINER_BY_ID } from './data/trainers';
+import { TRAINER_AVATAR_POS, TRAINER_BY_ID } from './data/trainers';
 import { preloadCoreAssets, preloadGamePokemon } from './engine/assetPreloader';
 import { sfx } from './engine/audio';
 import {
@@ -1897,44 +1897,35 @@ export default function App() {
               }}
               className={`relative flex items-center gap-3 rounded-2xl px-3 py-1.5 text-left transition-all duration-200 cursor-pointer ${
                 isTurn
-                  ? 'manga-slot-active bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100/90 -translate-y-1.5'
+                  ? 'manga-slot-active bg-gradient-to-br from-[#FAF6EE] via-[#F4ECDC] to-[#EFE3C8] -translate-y-1.5'
                   : pl.bankrupt
-                    ? 'manga-slot bg-slate-300 opacity-35 grayscale'
-                    : 'manga-slot bg-amber-50/90 saturate-[0.58] brightness-95 opacity-90 hover:opacity-100 hover:saturate-100'
+                    ? 'manga-slot bg-[#D6D2CA] opacity-40 grayscale'
+                    : 'manga-slot bg-[#F5F0E6]/92 saturate-[0.65] brightness-[0.97] opacity-90 hover:opacity-100 hover:saturate-100'
               }`}
             >
-              {/* Active Turn Golden Comic Badges (1P + ACTIVE!) */}
+              {/* Active Turn Morandi Comic Badges (1P + ACTIVE) */}
               {isTurn && (
                 <>
-                  <span className="n-stroke-sm pointer-events-none absolute -top-4 left-2 z-20 -rotate-3 rounded-lg border-3 border-slate-950 bg-yellow-300 px-2 py-0.5 text-xs font-black text-amber-950 shadow">
+                  <span className="pointer-events-none absolute -top-3.5 left-2 z-20 -rotate-3 rounded-lg border-[2.5px] border-[#3B3532] bg-[#ECD8A4] px-2 py-0.5 text-xs font-black text-[#3B3532] shadow">
                     {idx + 1}P
                   </span>
-                  <span className="pointer-events-none absolute -top-3.5 right-3 z-20 -skew-x-12 border-3 border-slate-950 bg-gradient-to-r from-amber-400 to-yellow-300 px-2.5 py-0.5 text-[11px] font-black tracking-wider text-slate-950 shadow">
+                  <span className="pointer-events-none absolute -top-3.5 right-3 z-20 -skew-x-12 border-[2.5px] border-[#3B3532] bg-gradient-to-r from-[#E4CA8D] to-[#EFE0B8] px-2.5 py-0.5 text-[11px] font-black tracking-wider text-[#3B3532] shadow">
                     <span className="inline-block skew-x-12">ACTIVE</span>
                   </span>
                 </>
               )}
 
-              {/* HUGE Cropped Manga Trainer Portrait (Breaks slightly above frame when active!) */}
+              {/* Morandi Acrylic-Marker Trainer Face Avatar */}
               <div
-                className={`relative shrink-0 overflow-hidden rounded-xl border-4 border-slate-950 bg-white shadow-[3px_3px_0_#0f172a] transition-transform duration-200 ${
-                  isTurn ? 'h-[86px] w-[86px] -mt-3 ring-3 ring-yellow-300' : 'h-[78px] w-[78px]'
+                className={`relative shrink-0 overflow-hidden rounded-xl border-[3px] border-[#3B3532] bg-[#FAF6EE] shadow-[3px_3px_0_rgba(59,53,50,0.75)] transition-transform duration-200 ${
+                  isTurn ? 'h-[86px] w-[86px] -mt-3 ring-3 ring-[#E6CF96]' : 'h-[78px] w-[78px]'
                 }`}
-                style={{ borderColor: isTurn ? '#0f172a' : '#1e293b' }}
               >
-                {isTurn && (
-                  <div
-                    className="pointer-events-none absolute inset-0 opacity-35"
-                    style={{
-                      background:
-                        'repeating-conic-gradient(from 0deg, #facc15 0deg 15deg, transparent 15deg 30deg)',
-                    }}
-                  />
-                )}
                 <img
                   src={TRAINER_BY_ID[pl.trainerId].portrait}
                   alt={pl.name}
-                  className="relative h-full w-full object-cover object-top scale-108"
+                  style={{ objectPosition: TRAINER_AVATAR_POS[pl.trainerId] }}
+                  className="relative h-full w-full object-cover scale-125"
                 />
               </div>
 

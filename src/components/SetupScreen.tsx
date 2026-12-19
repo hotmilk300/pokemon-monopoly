@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getPokemonArt, POKEMON_BY_ID } from '../data/pokemon';
-import { TRAINERS, TRAINER_BY_ID } from '../data/trainers';
+import { TRAINERS, TRAINER_AVATAR_POS, TRAINER_BY_ID } from '../data/trainers';
 import { sfx } from '../engine/audio';
 import { AiDifficulty, GameConfig, GameState, TrainerId } from '../types/game';
 import { DiceIcon, PokeBallIcon } from './GameIcons';
@@ -48,12 +48,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-slate-950">
-      {/* Slim Bold Manga Top Header Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-4 border-slate-950 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 px-4 py-2">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#EFEAE0]">
+      {/* Warm Morandi Acrylic Manga Top Header Bar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#EFE3C8] via-[#F7EFE0] to-[#EFE3C8] px-4 py-2">
         <div className="flex items-center gap-2.5">
           <PokeBallIcon className="h-9 w-9 animate-bob" />
-          <div className="n-stroke text-2xl sm:text-3xl font-black tracking-wider text-white">
+          <div className="n-stroke text-2xl sm:text-3xl font-black tracking-wider text-[#FAF6EE]">
             阿冬的寶可夢大富翁
           </div>
         </div>
@@ -62,14 +62,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           {hasSavedGame && (
             <button
               onClick={onResumeSaved}
-              className="n-btn rounded-xl bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-1.5 text-sm font-black text-white cursor-pointer"
+              className="n-btn rounded-xl bg-gradient-to-b from-[#8AB0C4] to-[#6D94AA] px-4 py-1.5 text-sm font-black text-white cursor-pointer"
             >
               繼續遊玩
             </button>
           )}
           {/* 3-Tier AI Difficulty Selector */}
-          <div className="flex items-center gap-1 rounded-xl border-3 border-slate-950 bg-white p-1 text-xs font-black text-slate-900 shadow-[3px_3px_0_#0f172a]">
-            <span className="px-1.5 text-slate-500">AI</span>
+          <div className="flex items-center gap-1 rounded-xl border-[2.5px] border-[#3B3532] bg-[#FAF6EE] p-1 text-xs font-black text-[#3B3532] shadow-[3px_3px_0_#3B3532]">
+            <span className="px-1.5 text-[#7C736B]">AI</span>
             {(
               [
                 { id: 'easy' as AiDifficulty, label: '🟢 休閒' },
@@ -84,7 +84,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   setAiDifficulty(d.id);
                 }}
                 className={`rounded-lg px-2.5 py-1 cursor-pointer transition ${
-                  aiDifficulty === d.id ? 'bg-slate-950 text-amber-300' : 'hover:bg-amber-100'
+                  aiDifficulty === d.id ? 'bg-[#3B3532] text-[#F2DFB0]' : 'hover:bg-[#EFE5D1]'
                 }`}
               >
                 {d.label}
@@ -92,7 +92,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl border-3 border-slate-950 bg-white p-1 text-xs font-black text-slate-900 shadow-[3px_3px_0_#0f172a]">
+          <div className="flex items-center gap-1 rounded-xl border-[2.5px] border-[#3B3532] bg-[#FAF6EE] p-1 text-xs font-black text-[#3B3532] shadow-[3px_3px_0_#3B3532]">
             {[15, 20, 25, 0].map((r) => (
               <button
                 key={r}
@@ -101,7 +101,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   setMaxRounds(r);
                 }}
                 className={`rounded-lg px-2.5 py-1 cursor-pointer transition ${
-                  maxRounds === r ? 'bg-slate-950 text-amber-300' : 'hover:bg-amber-100'
+                  maxRounds === r ? 'bg-[#3B3532] text-[#F2DFB0]' : 'hover:bg-[#EFE5D1]'
                 }`}
               >
                 {r === 0 ? '無盡' : `${r}輪`}
@@ -111,8 +111,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         </div>
       </div>
 
-      {/* FULL-SCREEN 8-SPLIT JAPANESE MANGA COMIC PANEL ROSTER (4x2)! */}
-      <div className="grid flex-1 min-h-0 grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-1.5 bg-slate-950 p-1.5">
+      {/* FULL-SCREEN 8-SPLIT MORANDI ACRYLIC MANGA COMIC PANEL ROSTER (4x2)! */}
+      <div className="grid flex-1 min-h-0 grid-cols-2 md:grid-cols-4 grid-rows-4 md:grid-rows-2 gap-2 bg-[#EFEAE0] p-2">
         {TRAINERS.map((t) => {
           const slotIdx = selectedIds.indexOf(t.id);
           const selected = slotIdx >= 0;
@@ -122,45 +122,46 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               key={t.id}
               type="button"
               onClick={() => toggleTrainer(t.id)}
-              className={`group relative h-full w-full overflow-hidden rounded-xl border-4 text-left transition-all duration-200 cursor-pointer ${
+              className={`group relative h-full w-full overflow-hidden rounded-2xl border-[3.5px] text-left transition-all duration-200 cursor-pointer ${
                 selected
-                  ? 'z-10 scale-[1.01] shadow-[0_0_24px_rgba(250,204,21,0.55)]'
-                  : 'border-slate-900 opacity-85 hover:opacity-100'
+                  ? 'z-10 scale-[1.01] shadow-[4px_4px_0_#3B3532]'
+                  : 'opacity-82 hover:opacity-100 shadow-[2px_2px_0_rgba(59,53,50,0.4)]'
               }`}
-              style={{ borderColor: selected ? t.color : '#0f172a' }}
+              style={{ borderColor: selected ? t.color : '#5C544E' }}
             >
-              {/* Full-Bleed Hand-Drawn Manga Portrait */}
+              {/* Full-Bleed Morandi Acrylic-Marker 3-Panel Manga Portrait */}
               <img
                 src={t.portrait}
                 alt={t.name}
-                className={`h-full w-full object-cover object-top transition-all duration-200 ${
+                style={{ objectPosition: TRAINER_AVATAR_POS[t.id] }}
+                className={`h-full w-full object-cover transition-all duration-200 ${
                   selected
-                    ? 'scale-105 brightness-105'
-                    : 'grayscale-[70%] brightness-80 group-hover:grayscale-0 group-hover:brightness-100 group-hover:scale-105'
+                    ? 'scale-[1.03]'
+                    : 'saturate-[0.55] brightness-[0.94] group-hover:saturate-100 group-hover:brightness-100 group-hover:scale-[1.03]'
                 }`}
               />
 
-              {/* Comic Contrast Gradient for Crisp Skill Descriptions */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-slate-950/95 via-slate-950/80 to-transparent" />
+              {/* Soft Warm Charcoal Readability Scrim for Bottom Skills */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#2F2A27]/92 via-[#2F2A27]/68 to-transparent" />
 
               {/* Top-Left Comic Player Seat Badge (P1..P4) */}
               {selected && (
                 <div
-                  className="n-skew animate-pop-banner absolute left-2.5 top-2.5 rounded-xl border-3 border-slate-950 px-3 py-0.5 shadow-[3px_3px_0_#0f172a]"
+                  className="n-skew animate-pop-banner absolute left-2.5 top-2.5 rounded-xl border-[2.5px] border-[#3B3532] px-3 py-0.5 shadow-[3px_3px_0_#3B3532]"
                   style={{ background: t.color }}
                 >
-                  <span className="n-unskew n-stroke-sm block text-base font-black text-white">
+                  <span className="n-unskew n-stroke-sm block text-base font-black text-[#FAF6EE]">
                     P{slotIdx + 1} {humanFlags[slotIdx] ? '玩家' : 'AI'}
                   </span>
                 </div>
               )}
 
-              {/* Top-Right Partner Pokémon Pop-Out (Leaves Full Bottom Width Clean for Skills!) */}
+              {/* Top-Right Partner Pokémon Pop-Out */}
               <div className="pointer-events-none absolute right-2 top-2 flex flex-col items-center">
                 <img
                   src={getPokemonArt(t.partnerId)}
                   alt={partner.name}
-                  className={`h-16 w-16 sm:h-20 sm:w-20 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.75)] transition-transform ${
+                  className={`h-15 w-15 sm:h-18 sm:w-18 object-contain drop-shadow-[0_4px_6px_rgba(59,53,50,0.45)] transition-transform ${
                     selected ? 'animate-bob scale-105' : 'opacity-85 group-hover:scale-105'
                   }`}
                 />
@@ -169,22 +170,22 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               {/* Bottom Bold Manga Name + Passive & Active Skill Explanations */}
               <div className="pointer-events-none absolute inset-x-2.5 bottom-2 space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="n-stroke text-xl sm:text-2xl font-black text-white leading-none">
+                  <span className="n-stroke text-xl sm:text-2xl font-black text-[#FAF6EE] leading-none">
                     {t.name}
                   </span>
-                  <span className="rounded-md border-2 border-slate-950 bg-amber-300 px-1.5 py-0.5 text-[11px] font-black text-slate-950">
+                  <span className="rounded-md border-2 border-[#3B3532] bg-[#ECD8A4] px-1.5 py-0.5 text-[11px] font-black text-[#3B3532]">
                     {partner.name}
                   </span>
                 </div>
 
-                <div className="rounded-lg bg-black/65 px-2 py-1 text-[11px] leading-snug backdrop-blur-[1px] space-y-0.5">
-                  <div className="font-black text-amber-300">
+                <div className="rounded-lg bg-[#2F2A27]/72 px-2 py-1 text-[11px] leading-snug backdrop-blur-[1px] space-y-0.5">
+                  <div className="font-black text-[#EED59B]">
                     ★ {t.passiveName}：
-                    <span className="font-bold text-amber-50">{t.passiveDesc}</span>
+                    <span className="font-bold text-[#FAF6EE]">{t.passiveDesc}</span>
                   </div>
-                  <div className="font-black text-sky-300">
+                  <div className="font-black text-[#B7D5E4]">
                     ⚡ {t.activeName} (CD {t.activeCooldown})：
-                    <span className="font-bold text-white">{t.activeDesc}</span>
+                    <span className="font-bold text-[#F5F1E8]">{t.activeDesc}</span>
                   </div>
                 </div>
               </div>
@@ -194,7 +195,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       </div>
 
       {/* Sleek Bottom Comic Control Strip: P1-P4 Human/AI Toggles + START!! */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-4 border-slate-950 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#F6F0E4] via-[#FAF6EE] to-[#F6F0E4] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {selectedIds.map((tid, idx) => {
             const def = TRAINER_BY_ID[tid];
@@ -206,16 +207,21 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   sfx.playClick();
                   setHumanFlags((prev) => prev.map((v, i) => (i === idx ? !v : v)));
                 }}
-                className="n-btn flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm font-black cursor-pointer"
+                className="n-btn flex items-center gap-2 rounded-xl bg-[#FAF6EE] px-3 py-1.5 text-sm font-black cursor-pointer"
                 style={{ borderColor: def.color }}
               >
-                <img src={def.portrait} alt="" className="h-7 w-7 rounded-lg border-2 border-slate-950 object-cover object-top" />
+                <img
+                  src={def.portrait}
+                  alt=""
+                  style={{ objectPosition: TRAINER_AVATAR_POS[tid] }}
+                  className="h-7 w-7 rounded-lg border-2 border-[#3B3532] object-cover"
+                />
                 <span style={{ color: def.color }}>
                   P{idx + 1} {def.id === 'rocket' ? '火箭隊' : def.name}
                 </span>
                 <span
                   className={`rounded-lg px-2 py-0.5 text-xs text-white ${
-                    isHuman ? 'bg-emerald-500' : 'bg-slate-700'
+                    isHuman ? 'bg-[#7EA587]' : 'bg-[#6E6762]'
                   }`}
                 >
                   {isHuman ? '玩家' : 'AI'}
@@ -228,7 +234,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         <button
           disabled={selectedIds.length !== 4}
           onClick={handleLaunch}
-          className="n-roll-hex flex items-center gap-2.5 rounded-2xl px-8 py-2.5 text-xl font-black text-white cursor-pointer"
+          className="n-roll-hex flex items-center gap-2.5 rounded-2xl px-8 py-2.5 text-xl font-black text-[#FAF6EE] cursor-pointer"
         >
           <DiceIcon className="w-7 h-7" />
           <span className="n-stroke text-2xl">START 出發！！</span>

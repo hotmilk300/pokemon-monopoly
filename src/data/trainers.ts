@@ -5,8 +5,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'ash',
     name: '小智',
     title: '逆轉熱血訓練家',
-    color: '#E53935',
-    lightColor: '#FFEBEE',
+    color: '#C7776F',
+    lightColor: '#F7EAE6',
     partnerId: 25, // 皮卡丘
     passiveName: '逆屬性熱血',
     passiveDesc: '開戰自帶 50 氣・殘血攻 +12%・逆屬性 +25%',
@@ -23,8 +23,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'red',
     name: '赤紅',
     title: '沉默的關都冠軍',
-    color: '#D32F2F',
-    lightColor: '#FCE4EC',
+    color: '#B86A66',
+    lightColor: '#F5E7E6',
     partnerId: 4, // 小火龍
     passiveName: '冠軍鬥志',
     passiveDesc: '連勝傷害 +5%（上限 +15%）・EXP +8%',
@@ -41,8 +41,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'misty',
     name: '小霞',
     title: '華藍道館人魚',
-    color: '#0288D1',
-    lightColor: '#E1F5FE',
+    color: '#6C9CB2',
+    lightColor: '#E8F2F6',
     partnerId: 120, // 海星星
     passiveName: '華藍守護',
     passiveDesc: '水系全能力 +20%・買道館 85 折・過路費 +20%',
@@ -59,8 +59,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'rocket',
     name: '武藏＆小次郎',
     title: '火箭隊二人組',
-    color: '#8E24AA',
-    lightColor: '#F3E5F5',
+    color: '#9A79A8',
+    lightColor: '#F2ECF6',
     partnerId: 52, // 喵喵
     passiveName: '火箭隊的幹勁',
     passiveDesc: '開局多抽 1 隻＋替身娃娃・偷換 +12%',
@@ -77,8 +77,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'cynthia',
     name: '竹蘭',
     title: '神奧傳奇冠軍',
-    color: '#F9A825',
-    lightColor: '#FFFDE7',
+    color: '#C8A35E',
+    lightColor: '#F8F2E2',
     partnerId: 443, // 圓陸鯊 (小孩指定必有!)
     passiveName: '冠軍氣場',
     passiveDesc: '開局菁英 4 隻・全隊攻 +4%・維護費 -20%・收服 +12%',
@@ -95,8 +95,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'brock',
     name: '小剛',
     title: '尼比磐石館主',
-    color: '#6D4C41',
-    lightColor: '#EFEBE9',
+    color: '#7E8F74',
+    lightColor: '#EEF2EA',
     partnerId: 74, // 小拳石
     passiveName: '尼比的磐石',
     passiveDesc: '守館防 +20%・道館護盾上限 +30%・中心免費',
@@ -113,8 +113,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'sabrina',
     name: '娜姿',
     title: '金黃超能力女王',
-    color: '#C2185B',
-    lightColor: '#FCE4EC',
+    color: '#B57487',
+    lightColor: '#F6EBEF',
     partnerId: 63, // 凱西
     passiveName: '心靈預知',
     passiveDesc: '超能力／毒幽 +15%・命運 +25⚡',
@@ -131,8 +131,8 @@ export const TRAINERS: TrainerDef[] = [
     id: 'lance',
     name: '阿渡',
     title: '龍使者四天王',
-    color: '#1565C0',
-    lightColor: '#E3F2FD',
+    color: '#6A83A8',
+    lightColor: '#EAEFF6',
     partnerId: 147, // 迷你龍
     passiveName: '龍翼天翔',
     passiveDesc: '龍／飛系 +15%・攻館傷害 +15%・收服 +18%',
@@ -150,3 +150,15 @@ export const TRAINERS: TrainerDef[] = [
 export const TRAINER_BY_ID: Record<TrainerId, TrainerDef> = Object.fromEntries(
   TRAINERS.map((t) => [t.id, t]),
 ) as Record<TrainerId, TrainerDef>;
+
+// Exact face focal points inside each 9:16 Morandi 3-panel trainer comic portrait
+export const TRAINER_AVATAR_POS: Record<TrainerId, string> = {
+  ash: '50% 41%',
+  red: '50% 28%',
+  misty: '62% 37%',
+  brock: '68% 36%',
+  sabrina: '53% 39%',
+  lance: '52% 31%',
+  cynthia: '62% 36%',
+  rocket: '50% 52%',
+};

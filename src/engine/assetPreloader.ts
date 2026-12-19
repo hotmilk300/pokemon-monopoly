@@ -52,6 +52,7 @@ const CORE_ASSETS: Record<string, string> = {
   sc_league_review: './assets/scenes/league_review.jpg',
   sc_evolution_burst: './assets/scenes/evolution_burst.jpg',
   // Custom Hand-Drawn Destiny Event Illustrations
+  ds_snorlax: './assets/destiny/snorlax_nap.jpg',
   ds_abra: './assets/destiny/abra_teleport.jpg',
   ds_pidgeot: './assets/destiny/pidgeot_tailwind.jpg',
   ds_meteor: './assets/destiny/meteor_shower.jpg',

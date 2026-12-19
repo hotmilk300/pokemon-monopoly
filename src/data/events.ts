@@ -225,16 +225,17 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'snorlax_nap',
-    title: '卡比獸躺在路中央睡大覺！',
+    title: '12 號道路靜音橋的卡比獸！',
     category: 'weather',
     emoji: '😴',
-    bgTint: '#E0F2FE',
+    bgTint: '#E5EEF2',
     pokemonArtId: 143,
-    illustration: './assets/events/trap_toll.jpg',
+    illustration: './assets/destiny/snorlax_nap.jpg',
+    isCustomArt: true,
     variants: [
       {
-        tag: '😴 原地露營',
-        description: '卡比獸打呼嚕擋路！只好原地露營吃樹果休息一回合，但全隊大進補！',
+        tag: '😴 靜音橋露營',
+        description: '卡比獸打呼嚕擋住海上木棧道！只好原地露營吃橙橙果休息一回合，但全隊大進補！',
         effect: () => ({
           skipTurn: true,
           expAll: 220,
@@ -243,8 +244,8 @@ export const EVENT_CARDS: EventCard[] = [
         }),
       },
       {
-        tag: '🪈 寶可夢之笛',
-        description: '剛巧有人吹響寶可夢之笛喚醒卡比獸！不用休息還送你能量與經驗！',
+        tag: '🪈 吹響寶可夢之笛',
+        description: '吹響木製寶可夢之笛喚醒卡比獸！不用休息還送你能量與實戰經驗！',
         effect: () => ({
           expAll: 150,
           energyDelta: 90,
@@ -253,7 +254,7 @@ export const EVENT_CARDS: EventCard[] = [
       },
       {
         tag: '💦 翻身壓扁背包',
-        description: '卡比獸翻個身把路徹底封死，還壓壞了部分補給…只好休息整理！',
+        description: '卡比獸翻身把棧道徹底封死，還壓壞了部分補給…只好休息整理！',
         effect: () => ({
           skipTurn: true,
           moneyDelta: -400,
@@ -391,25 +392,25 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'fossil_dig',
-    title: '挖到閃亮亮的遠古金礦！',
+    title: '月見山深處的遠古化石！',
     category: 'economy',
-    emoji: '💎',
-    bgTint: '#FEF9C3',
+    emoji: '🪨',
+    bgTint: '#F5EFE0',
     pokemonArtId: 142,
     illustration: './assets/destiny/fossil_dig.jpg',
     isCustomArt: true,
     variants: [
       {
-        tag: '💎 珍稀琥珀',
-        description: '在岩石縫挖到完美琥珀與金珠，賣給博物館賺翻了！',
+        tag: '琥珀 秘密琥珀',
+        description: '在月見山岩層挖到封存遠古基因的秘密琥珀，交給尼比科學博物館賺翻了！',
         effect: () => ({
           moneyDelta: 1500,
-          summary: '賣出遠古寶物大賺 ₽1,500！',
+          summary: '秘密琥珀研究獎金 ₽1,500！',
         }),
       },
       {
-        tag: '⛏️ 礦坑塌方',
-        description: '挖太用力引發小塌方，花了點維修費但也撿到一些金塊！',
+        tag: '⛏️ 貝殼化石塌方',
+        description: '挖掘貝殼化石時引發小落石，花點整理費但撿到一枚實用的路障卡！',
         effect: () => ({
           moneyDelta: 550,
           grantItem: 'roadblock',
@@ -418,8 +419,8 @@ export const EVENT_CARDS: EventCard[] = [
         }),
       },
       {
-        tag: '👑 傳說礦脈',
-        description: '驚人運氣！挖出滿滿金幣與遠古能量晶石！',
+        tag: '🦴 遠古化石脈',
+        description: '驚人運氣！同時發現甲殼化石與閃耀的古代能量晶石！',
         effect: () => ({
           moneyDelta: 1100,
           energyDelta: 120,
@@ -431,17 +432,17 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'berry_harvest',
-    title: '樹果森林大豐收！',
+    title: '常磐樹果林大豐收！',
     category: 'luck',
     emoji: '🍓',
-    bgTint: '#FFE4E6',
+    bgTint: '#F6E8E8',
     pokemonArtId: 25,
     illustration: './assets/destiny/berry_harvest.jpg',
     isCustomArt: true,
     variants: [
       {
         tag: '🍓 金色蔓莓',
-        description: '皮卡丘帶你找到滿滿樹果樹，採收了超甜的金色蔓莓！',
+        description: '皮卡丘帶你找到掛滿橙橙果與桃桃果的樹果叢，還採收了金色蔓莓！',
         effect: () => ({
           grantItem: 'goldenRazz',
           grantCount: 2,
@@ -451,7 +452,7 @@ export const EVENT_CARDS: EventCard[] = [
       },
       {
         tag: '💰 樹果市集',
-        description: '把多採的鮮甜樹果擺攤賣光，荷包瞬間鼓起來！',
+        description: '把滿滿一籃橙橙果與紅蔓莓帶到鎮上分售，荷包瞬間鼓起來！',
         effect: () => ({
           moneyDelta: 1050,
           grantItem: 'razzBerry',
@@ -460,8 +461,8 @@ export const EVENT_CARDS: EventCard[] = [
         }),
       },
       {
-        tag: '😋 現場吃到飽',
-        description: '貪吃的夥伴們忍不住現場開吃，結果全員滿血大升級！',
+        tag: '😋 樹果野餐',
+        description: '夥伴們圍著滿籃桃桃果與橙橙果開起野餐，全員滿血大升級！',
         effect: () => ({
           healAll: true,
           expAll: 185,
@@ -473,17 +474,17 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'found_doll',
-    title: '撿到一個詭異的替身娃娃！',
+    title: '紫苑寶可夢塔的替身娃娃！',
     category: 'rocket',
     emoji: '🧸',
-    bgTint: '#EDE9FE',
+    bgTint: '#EFEAF5',
     pokemonArtId: 94,
     illustration: './assets/destiny/found_doll.jpg',
     isCustomArt: true,
     variants: [
       {
         tag: '🧸 替身娃娃',
-        description: '耿鬼惡作劇留下了一個替身娃娃，拿去交換中心大有妙用！',
+        description: '在寶可夢塔霧中撿到神秘的皮皮玩偶與替身娃娃，拿去交換中心大有妙用！',
         effect: () => ({
           grantItem: 'substituteDoll',
           grantCount: 1,
@@ -516,33 +517,33 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'league_tax',
-    title: '關都聯盟設施安檢費',
+    title: '君莎小姐與卡蒂狗巡邏安檢',
     category: 'economy',
     emoji: '📋',
-    bgTint: '#FFEDD5',
-    pokemonArtId: 81,
+    bgTint: '#F6ECE2',
+    pokemonArtId: 58,
     illustration: './assets/scenes/boss_gate.jpg',
     variants: [
       {
-        tag: '📋 例行安檢',
-        description: '聯盟審查官檢查你的訓練裝備，需繳交標準維護規費。',
+        tag: '📋 例行證照安檢',
+        description: '君莎小姐騎著巡邏機車偕卡蒂狗抽查裝備，需繳交關都聯盟規費。',
         effect: ({ isRocket }) => ({
           moneyDelta: isRocket ? -350 : -700,
-          summary: isRocket ? '火箭隊溜得快，只繳了 ₽350！' : '繳交聯盟安檢費 ₽700。',
+          summary: isRocket ? '火箭隊喬裝溜得快，只繳了 ₽350！' : '繳交聯盟安檢費 ₽700。',
         }),
       },
       {
-        tag: '🏅 模範退稅',
-        description: '裝備保養得閃閃發亮！審查官當場頒發優良訓練家退稅獎金！',
+        tag: '🏅 模範訓練家',
+        description: '訓練家證照與精靈球保養得一塵不染！君莎小姐敬禮頒發獎勵金！',
         effect: () => ({
           moneyDelta: 650,
           energyDelta: 50,
-          summary: '優良訓練家退稅 +₽650 ＋ 50⚡！',
+          summary: '模範訓練家獎勵 +₽650 ＋ 50⚡！',
         }),
       },
       {
-        tag: '🚨 重罰補檢',
-        description: '忘記帶訓練家執照！被加罰一筆檢驗費，幸好送了一張固守結界。',
+        tag: '🚨 補辦執照',
+        description: '忘記隨身帶關都徽章盒！補辦手續費偏高，但獲贈一枚固守結界。',
         effect: ({ isRocket }) => ({
           moneyDelta: isRocket ? -450 : -950,
           grantItem: 'fortressShield',
@@ -717,16 +718,16 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'magikarp_salesman',
-    title: '神秘大叔推銷幸運禮包！',
+    title: '月見山前的 ₽500 鯉魚王大叔！',
     category: 'choice',
-    emoji: '🎩',
-    bgTint: '#FFEDD5',
+    emoji: '🐟',
+    bgTint: '#F6ECE2',
     pokemonArtId: 129,
     illustration: './assets/scenes/shop_manga.jpg',
     variants: [
       {
-        tag: '🎩 黃金福袋',
-        description: '戴墨鏡的大叔說只要 ₽500 就能買「保證致富神秘包」，要賭一把嗎？',
+        tag: '🐟 經典 ₽500 推銷',
+        description: '寶可夢中心角落的墨鏡大叔神神秘秘喊著「只要 ₽500 保證發大財！」，要賭一把嗎？',
         choices: [
           { label: '花 ₽500 賭一把！', sublabel: '60% 淨賺 ₽900＋金色骰 ×1', outcome: 'risk' },
           { label: '拿免費試用品就好', sublabel: '穩拿精靈球 ×2', outcome: 'safe' },
@@ -851,17 +852,17 @@ export const EVENT_CARDS: EventCard[] = [
 
   makeEvent({
     id: 'lapras_ferry',
-    title: '拉普拉斯海上快艇！',
+    title: '枯葉港拉普拉斯渡海快艇！',
     category: 'luck',
     emoji: '🌊',
-    bgTint: '#DBEAFE',
+    bgTint: '#E6EFF5',
     pokemonArtId: 131,
     illustration: './assets/destiny/lapras_ferry.jpg',
     isCustomArt: true,
     variants: [
       {
-        tag: '🌊 海上禮箱',
-        description: '溫柔的拉普拉斯送你金色骰與煙霧彈，祝你旅途順利！',
+        tag: '🌊 聖安奴號贈禮',
+        description: '遠眺枯葉港的聖安奴號，溫柔的拉普拉斯送來金色骰與煙霧彈祝你一路順風！',
         effect: () => ({
           grantItem: 'ultraDice',
           grantCount: 1,

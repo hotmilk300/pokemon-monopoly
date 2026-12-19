@@ -43,29 +43,29 @@ const STATIC_SPRITES: Record<string, string> = {
 function tilePalette(node: RichmanNode): { bg: string; rim: string; tag: string } {
   switch (node.type) {
     case 'start':
-      return { bg: '#EF4444', rim: '#FFFFFF', tag: 'START' };
+      return { bg: '#D1837B', rim: '#FAF6EE', tag: 'START' };
     case 'gym': {
       const m = node.gymType ? TYPE_META[node.gymType] : TYPE_META.normal;
-      return { bg: m.color, rim: '#FEF08A', tag: '道館' };
+      return { bg: m.color, rim: '#F2E2B8', tag: '道館' };
     }
     case 'town':
-      return { bg: '#38BDF8', rim: '#FFFFFF', tag: '空地' };
+      return { bg: '#8CB4C9', rim: '#FAF6EE', tag: '空地' };
     case 'wild':
-      return { bg: '#22C55E', rim: '#DCFCE7', tag: '草叢' };
+      return { bg: '#8EB395', rim: '#EEF4EC', tag: '草叢' };
     case 'safari':
-      return { bg: '#65A30D', rim: '#FEF08A', tag: '樂園' };
+      return { bg: '#9CB37E', rim: '#F2E6BE', tag: '樂園' };
     case 'center':
-      return { bg: '#F43F5E', rim: '#FFFFFF', tag: '中心' };
+      return { bg: '#D8969E', rim: '#FAF6EE', tag: '中心' };
     case 'mart':
-      return { bg: '#2563EB', rim: '#FFFFFF', tag: '商店' };
+      return { bg: '#7E9BB8', rim: '#FAF6EE', tag: '商店' };
     case 'trade':
-      return { bg: '#06B6D4', rim: '#FFFFFF', tag: '交換' };
+      return { bg: '#82B0B5', rim: '#FAF6EE', tag: '交換' };
     case 'fortune':
-      return { bg: '#A855F7', rim: '#FDE047', tag: '?' };
+      return { bg: '#AE9AC2', rim: '#F2E4BC', tag: '?' };
     case 'shrine':
-      return { bg: '#EC4899', rim: '#FDE047', tag: '神殿' };
+      return { bg: '#CE9BB1', rim: '#F2E4BC', tag: '神殿' };
     case 'league':
-      return { bg: '#F59E0B', rim: '#FEF9C3', tag: '聯盟' };
+      return { bg: '#D6B274', rim: '#FAF3DF', tag: '聯盟' };
   }
 }
 
