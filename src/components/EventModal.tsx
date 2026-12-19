@@ -34,10 +34,10 @@ export const EventModal: React.FC<EventModalProps> = ({
   const artSrc = card.illustration || './assets/events/payday_coins.jpg';
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#2E2926]/55 p-4 backdrop-blur-[2px]">
-      <div className="n-plaque animate-pop-banner w-full max-w-lg overflow-hidden rounded-3xl text-center">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-[#2E2926]/55 p-4 backdrop-blur-[2px]">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-lg overflow-hidden rounded-3xl text-center">
         {/* Full-Bleed Morandi Acrylic-Marker Manga Storyboard Panel */}
-        <div className="relative aspect-[16/9] w-full overflow-hidden border-b-[3.5px] border-[#3B3532] bg-[#F5F0E6]">
+        <div className="event-art relative aspect-[16/9] w-full overflow-hidden border-b-[3.5px] border-[#3B3532] bg-[#F5F0E6]">
           <img
             src={artSrc}
             alt={card.title}

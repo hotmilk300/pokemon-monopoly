@@ -1829,7 +1829,7 @@ export default function App() {
           </div>
         )}
 
-        <div className="pointer-events-auto flex items-center gap-2.5">
+        <div className="dock-dice-row pointer-events-auto flex items-center gap-2.5">
           {/* 3 Distinct Tactile Dice Selector Cards: WHITE (1-6) / SILVER (1-9) / GOLD (1-12)! */}
           {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
             <div className="flex items-center gap-2">
@@ -1884,7 +1884,7 @@ export default function App() {
                     </div>
                     <span className="mt-0.5 text-xs font-black text-slate-950 leading-none">{d.label}</span>
                     {d.k !== 'poke' && (
-                      <span className="absolute -right-2 -top-2 rounded-full border-2 border-slate-950 bg-slate-900 px-1.5 text-[10px] font-black text-white">
+                      <span className="dice-count absolute -right-2 -top-2 rounded-full border-2 border-slate-950 bg-slate-900 px-1.5 text-[10px] font-black text-white">
                         ×{d.cnt}
                       </span>
                     )}
@@ -2209,8 +2209,8 @@ export default function App() {
         };
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-            <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
+          <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+            <div className="m-card n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
               <div
                 className="flex items-center justify-between px-6 py-4 text-white border-b-4 border-slate-950"
                 style={{ background: `linear-gradient(125deg, ${def.color}, #1e293b)` }}
@@ -2358,8 +2358,8 @@ export default function App() {
               ? './assets/buildings/inn.png'
               : './assets/buildings/house.png';
         return (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
-            <div className="n-plaque animate-pop-banner w-full max-w-md overflow-hidden rounded-3xl text-center">
+          <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+            <div className="m-card n-plaque animate-pop-banner w-full max-w-md overflow-hidden rounded-3xl text-center">
               <div
                 className="relative h-32 flex flex-col items-center justify-end px-6 py-4 text-white border-b-4 border-slate-950 bg-cover bg-center"
                 style={{ backgroundImage: `url('./assets/scenes/town_plaza.jpg')` }}
@@ -2476,8 +2476,8 @@ export default function App() {
         );
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-            <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl text-center">
+          <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+            <div className="m-card n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl text-center">
               <div className="bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-6 py-4 text-white border-b-4 border-slate-950">
                 <div className="n-stroke text-3xl font-black">⚔️ 狹路相逢！1v1 單挑！</div>
                 <div className="mt-1 text-sm font-black text-amber-100">
@@ -2962,8 +2962,8 @@ export default function App() {
 
       {/* 6. Mew Shrine Modal (Hand-Drawn Manga Mew Shrine Scene!) */}
       {state.modal?.type === 'mewShrine' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-          <div className="n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
+        <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+          <div className="m-card n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
             <div
               className="relative h-48 bg-cover bg-center flex items-end justify-center p-4 text-white border-b-4 border-slate-950"
               style={{ backgroundImage: `url('./assets/scenes/mew_shrine.jpg')` }}
@@ -3030,8 +3030,8 @@ export default function App() {
       {state.modal?.type === 'bossGate' && (() => {
         const check = canUnlockFinalBoss(state, activePlayer);
         return (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-            <div className="n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden text-center">
+          <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+            <div className="m-card n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden text-center">
               <div
                 className="relative h-48 bg-cover bg-center flex items-end justify-center p-4 text-white border-b-4 border-slate-950"
                 style={{ backgroundImage: `url('./assets/scenes/boss_gate.jpg')` }}
@@ -3248,8 +3248,8 @@ export default function App() {
 
       {/* 9. Evolution Celebration Modal (Hand-Drawn Manga Evolution Vortex!) */}
       {state.modal?.type === 'evolution' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
+        <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div className="m-card n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
             <div className="bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 p-3.5 text-white border-b-4 border-slate-950">
               <div className="n-stroke text-3xl font-black">✨ 進化成功！</div>
             </div>
@@ -3279,8 +3279,8 @@ export default function App() {
 
       {/* 10. League Review Modal (Hand-Drawn Manga Stadium Podium Banner!) */}
       {state.modal?.type === 'leagueReview' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-          <div className="n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden">
+        <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+          <div className="m-card n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden">
             <div
               className="relative h-36 bg-cover bg-center flex items-end justify-center p-4 text-center text-white border-b-4 border-slate-950"
               style={{ backgroundImage: `url('./assets/scenes/league_review.jpg')` }}
@@ -3347,8 +3347,8 @@ export default function App() {
         const targetId = state.modal.nextPlayerId;
         const nextPl = state.players.find((p) => p.id === targetId) || activePlayer;
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-            <div className="n-plaque animate-pop-banner w-full max-w-sm rounded-3xl p-6 text-center">
+          <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+            <div className="m-card n-plaque animate-pop-banner w-full max-w-sm rounded-3xl p-6 text-center">
               <img
                 src={TRAINER_BY_ID[nextPl.trainerId].portrait}
                 alt=""

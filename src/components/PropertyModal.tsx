@@ -175,8 +175,8 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
   const currentSpecDef = GYM_SPECS.find((s) => s.id === prop.specialization);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 sm:p-3 backdrop-blur-[2px]">
-      <div className="n-plaque animate-pop-banner w-full max-w-2xl max-h-[94vh] flex flex-col overflow-hidden rounded-3xl">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 sm:p-3 backdrop-blur-[2px]">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-2xl max-h-[94vh] flex flex-col overflow-hidden rounded-3xl">
         {/* Hand-Drawn Manga Gym Arena / Kanto Town Plaza Scenic Header (Sticky Top — Never Clipped!) */}
         <div
           className="relative shrink-0 flex items-center justify-between px-5 py-3 text-white border-b-4 border-slate-950 bg-cover bg-center"
@@ -252,7 +252,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         </div>
 
         {/* Tactile Visual Action Area (Scrollable body keeps manga header always visible!) */}
-        <div className="overflow-y-auto p-4 space-y-3">
+        <div className="prop-body overflow-y-auto p-4 space-y-3">
           {/* ===== 1. UNOWNED PLOT (Gym vs City) ===== */}
           {!owner && (
             <>

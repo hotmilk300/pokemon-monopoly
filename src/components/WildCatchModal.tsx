@@ -67,10 +67,10 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
   // Training Grounds when all base wild Pokémon have been collected
   if (isTraining || !sp) {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
-        <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
+      <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div className="m-card n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
           <div
-            className="relative h-64 bg-cover bg-center p-5 flex flex-col justify-between"
+            className="wild-banner relative h-64 bg-cover bg-center p-5 flex flex-col justify-between"
             style={{ backgroundImage: `url('./assets/scenes/wild_forest.jpg')` }}
           >
             <div className="n-stroke w-fit rounded-full border-3 border-white bg-emerald-600/95 px-5 py-1.5 text-xl font-black text-white shadow-xl">
@@ -200,9 +200,9 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
   // Stage 1: Elemental Catch Minigame (10 unique types!) before unlocking Poké Ball throw!
   if (stage === 'minigame') {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
+      <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
         <div
-          className="relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-slate-950 bg-cover bg-center p-4 shadow-[8px_8px_0_#0f172a]"
+          className="m-card wild-card relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-slate-950 bg-cover bg-center p-4 shadow-[8px_8px_0_#0f172a]"
           style={{ backgroundImage: `url('${wildSceneBg}')` }}
         >
           <div className="mb-3 flex items-center justify-between">
@@ -239,11 +239,11 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
-      <div className="relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-white shadow-2xl">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
+      <div className="m-card wild-card relative w-full max-w-4xl overflow-hidden rounded-3xl border-4 border-white shadow-2xl">
         {/* Hand-Drawn Manga Wild Encounter Scene */}
         <div
-          className="relative h-[500px] w-full bg-cover bg-center overflow-hidden"
+          className="wild-scene relative h-[500px] w-full bg-cover bg-center overflow-hidden"
           style={{ backgroundImage: `url('${wildSceneBg}')` }}
         >
           {/* Top-Left Wild Name Plate */}
@@ -263,7 +263,7 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
           </div>
 
           {/* Top-Right Capture Chance + Escape Meter */}
-          <div className="absolute right-4 top-4 rounded-2xl border-3 border-white bg-white/95 px-5 py-3 shadow-xl min-w-[190px]">
+          <div className="wild-meter absolute right-4 top-4 rounded-2xl border-3 border-white bg-white/95 px-5 py-3 shadow-xl min-w-[190px]">
             <div className="flex items-center justify-between">
               <div className="text-lg">{'❤️'.repeat(hearts)}{'🤍'.repeat(3 - hearts)}</div>
               <span className="text-2xl font-black text-emerald-600">{previewChance}%</span>
@@ -282,7 +282,7 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
 
           {/* Bottom-Left Partner */}
           {partner && (
-            <div className="absolute bottom-28 left-4 flex items-center gap-2.5 rounded-2xl border-3 border-white bg-white/95 px-4 py-2 shadow-xl">
+            <div className="wild-partner absolute bottom-28 left-4 flex items-center gap-2.5 rounded-2xl border-3 border-white bg-white/95 px-4 py-2 shadow-xl">
               <img src={getPokemonArt(partner.speciesId)} alt="" className="h-14 w-14 object-contain" />
               <div>
                 <div className="text-base font-black text-slate-900">{POKEMON_BY_ID[partner.speciesId].name}</div>
@@ -292,7 +292,7 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
           )}
 
           {/* Center-Right Wild Pokémon / Shaking Ball */}
-          <div className="absolute right-[18%] top-[22%] flex flex-col items-center">
+          <div className="wild-mon absolute right-[18%] top-[22%] flex flex-col items-center">
             {callout && (
               <div className="animate-pop-banner mb-2 rounded-full border-3 border-white bg-slate-900/90 px-5 py-1.5 text-xl font-black text-amber-300 shadow-xl">
                 {callout}
@@ -327,7 +327,7 @@ export const WildCatchModal: React.FC<WildCatchModalProps> = ({
           </div>
 
           {/* Bottom Tactile Enlarged Throw Dock */}
-          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 rounded-2xl border-3 border-white bg-slate-900/80 p-3 backdrop-blur-sm">
+          <div className="wild-dock absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 rounded-2xl border-3 border-white bg-slate-900/80 p-3 backdrop-blur-sm">
             <div className="flex items-center gap-2.5 overflow-x-auto">
               {(
                 [

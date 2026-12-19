@@ -166,8 +166,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   // ===== PHASE 1: 10-SECOND HAND-DRAWN MANGA VICTORY CUTSCENE (逐格漫畫) =====
   if (!cutsceneDone) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/92 p-3 sm:p-5 backdrop-blur-sm">
-        <div className="relative w-full max-w-4xl overflow-hidden rounded-3xl border-[6px] border-slate-950 bg-slate-950 shadow-[0_0_50px_rgba(250,204,21,0.45)] ring-4 ring-amber-300">
+      <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-slate-950/92 p-3 sm:p-5 backdrop-blur-sm">
+        <div className="m-card victory-card relative w-full max-w-4xl overflow-hidden rounded-3xl border-[6px] border-slate-950 bg-slate-950 shadow-[0_0_50px_rgba(250,204,21,0.45)] ring-4 ring-amber-300">
           {/* Comic 16:9 Stage */}
           <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
             {/* FRAME 0 (0.0s–1.7s): Indigo Plateau Stadium Gates */}
@@ -432,8 +432,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
 
   // ===== PHASE 2: FINAL MANGA CHAMPION SCOREBOARD (WITH REPLAY CUTSCENE BUTTON!) =====
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-      <div className="n-plaque animate-pop-banner w-full max-w-xl overflow-hidden rounded-3xl text-center">
+    <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-xl overflow-hidden rounded-3xl text-center">
         {/* Hand-Drawn Manga Stadium Trophy Header */}
         <div
           className="relative bg-cover bg-center px-5 py-4 text-white border-b-4 border-slate-950 flex items-center justify-center gap-4"

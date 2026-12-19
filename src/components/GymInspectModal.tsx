@@ -43,11 +43,11 @@ export const GymInspectModal: React.FC<GymInspectModalProps> = ({ state, nodeId,
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="n-plaque animate-pop-banner w-full max-w-xl overflow-hidden rounded-3xl"
+        className="m-card n-plaque animate-pop-banner w-full max-w-xl overflow-hidden rounded-3xl"
       >
         {/* Header */}
         <div

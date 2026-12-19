@@ -39,8 +39,8 @@ export const ItemBagModal: React.FC<ItemBagModalProps> = ({
   const rivals = state.players.filter((p) => !p.bankrupt && p.id !== player.id);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-      <div className="n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
+    <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-2xl overflow-hidden rounded-3xl">
         <div className="flex items-center justify-between bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-4 text-white border-b-4 border-slate-900">
           <div className="n-stroke text-2xl font-black">🎒 策略道具袋</div>
           <button

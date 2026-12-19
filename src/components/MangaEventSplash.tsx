@@ -17,11 +17,11 @@ export const MangaEventSplash: React.FC<MangaEventSplashProps> = ({ splash, onDi
   return (
     <div
       onClick={onDismiss}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2E2926]/48 p-4 backdrop-blur-[1.5px] cursor-pointer"
+      className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-[#2E2926]/48 p-4 backdrop-blur-[1.5px] cursor-pointer"
     >
-      <div className="animate-pop-banner relative w-full max-w-xl overflow-hidden rounded-3xl border-[4px] border-[#3B3532] bg-[#FAF6EE] shadow-[8px_8px_0_rgba(59,53,50,0.85)]">
+      <div className="m-card animate-pop-banner relative w-full max-w-xl overflow-hidden rounded-3xl border-[4px] border-[#3B3532] bg-[#FAF6EE] shadow-[8px_8px_0_rgba(59,53,50,0.85)]">
         {/* Full-Bleed Morandi Acrylic-Marker Manga Panel (NO B&W speedlines!) */}
-        <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#F5F0E6]">
+        <div className="splash-art relative aspect-[16/9] w-full overflow-hidden bg-[#F5F0E6]">
           <img
             src={splash.image}
             alt=""

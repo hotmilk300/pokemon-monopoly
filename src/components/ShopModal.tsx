@@ -29,11 +29,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({ player, nodeName, onBuy, o
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
-      <div className="n-plaque animate-pop-banner w-full max-w-4xl overflow-hidden rounded-3xl">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-4xl overflow-hidden rounded-3xl">
         {/* Hand-Drawn Manga Poké Mart Counter Banner! */}
         <div
-          className="relative h-44 bg-cover bg-center p-4 flex items-end justify-between border-b-4 border-slate-950"
+          className="shop-banner relative h-44 bg-cover bg-center p-4 flex items-end justify-between border-b-4 border-slate-950"
           style={{ backgroundImage: `url('./assets/scenes/shop_manga.jpg')` }}
         >
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-slate-950/20" />
@@ -44,7 +44,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({ player, nodeName, onBuy, o
             </div>
           </div>
 
-          <div className="relative z-10 flex flex-col items-end gap-2">
+          <div className="shop-wallet relative z-10 flex flex-col items-end gap-2">
             <div className="n-hud-pill flex items-center gap-2 rounded-full px-4 py-1.5 text-lg font-black text-amber-300">
               <CoinIcon className="w-6 h-6" />
               <span>{player.money.toLocaleString()}</span>
@@ -57,7 +57,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({ player, nodeName, onBuy, o
         </div>
 
         {/* Sleek Enlarged Game Tabs */}
-        <div className="flex items-center justify-between bg-gradient-to-r from-sky-600 to-blue-700 px-5 py-3 border-y-3 border-slate-900">
+        <div className="shop-tabs flex items-center justify-between bg-gradient-to-r from-sky-600 to-blue-700 px-5 py-3 border-y-3 border-slate-900">
           <div className="flex gap-2.5">
             {[
               { id: 'essentials', label: '精靈球・補給' },
@@ -87,7 +87,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({ player, nodeName, onBuy, o
         </div>
 
         {/* Bright Tactile Enlarged Product Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 bg-gradient-to-b from-sky-100 to-blue-50 p-5 max-h-[360px] overflow-y-auto">
+        <div className="shop-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 bg-gradient-to-b from-sky-100 to-blue-50 p-5 max-h-[360px] overflow-y-auto">
           {filtered.map((item) => {
             const canAfford = player.money >= item.price;
             return (

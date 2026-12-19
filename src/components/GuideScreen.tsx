@@ -53,7 +53,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onComplete }) => {
       }}
     >
       {/* Top Morandi Header Bar with Step Tabs + Prominent Skip Button */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#EFE3C8] via-[#F7EFE0] to-[#EFE3C8] px-4 py-2">
+      <div className="guide-header flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[3.5px] border-[#3B3532] bg-gradient-to-r from-[#EFE3C8] via-[#F7EFE0] to-[#EFE3C8] px-4 py-2">
         <div className="flex items-center gap-2.5">
           <PokeBallIcon className="h-8 w-8 animate-bob" />
           <div className="n-stroke text-xl sm:text-2xl font-black tracking-wider text-[#FAF6EE]">
@@ -94,7 +94,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onComplete }) => {
 
       {/* Main Illustrated Comic Manual Stage */}
       <div className="flex flex-1 min-h-0 items-center justify-center p-3 sm:p-5">
-        <div className="n-plaque flex h-full max-h-[640px] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
+        <div className="guide-plaque n-plaque flex h-full max-h-[640px] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
           {/* Page Content Area */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
             {/* ===== PAGE 1: DICE & EXPLORATION ===== */}

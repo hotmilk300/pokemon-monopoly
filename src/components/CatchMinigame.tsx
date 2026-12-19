@@ -184,7 +184,7 @@ export const CatchMinigame: React.FC<CatchMinigameProps> = ({
   }, [type]);
 
   return (
-    <div className="relative flex h-[430px] w-full flex-col justify-between overflow-hidden rounded-2xl bg-slate-900/75 p-4 text-white backdrop-blur-xs">
+    <div className="catch-game relative flex h-[430px] w-full flex-col justify-between overflow-hidden rounded-2xl bg-slate-900/75 p-4 text-white backdrop-blur-xs">
       {/* Top Bar: Game Title + Timer Bar + Adult Skip Button */}
       <div className="flex items-center justify-between gap-3">
         <div

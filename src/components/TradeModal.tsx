@@ -147,11 +147,11 @@ export const TradeModal: React.FC<TradeModalProps> = ({
   const activeEval = mode === 'fair' ? fairEval : dollEval;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-2 sm:p-3 backdrop-blur-xs">
-      <div className="n-plaque animate-pop-banner w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden rounded-3xl">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-2 sm:p-3 backdrop-blur-xs">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden rounded-3xl">
         {/* Hand-Drawn Manga Link Trade Center Banner */}
         <div
-          className="relative shrink-0 h-28 flex items-end justify-between bg-cover bg-center px-5 py-3 text-white border-b-4 border-slate-950"
+          className="trade-banner relative shrink-0 h-28 flex items-end justify-between bg-cover bg-center px-5 py-3 text-white border-b-4 border-slate-950"
           style={{ backgroundImage: `url('./assets/scenes/trade_manga.jpg')` }}
         >
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/25 to-transparent" />
@@ -236,7 +236,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
         </div>
 
         {/* Scrollable Body: Twin Pods + Live Bond & CP Comparison Strip */}
-        <div className="overflow-y-auto p-4 space-y-3">
+        <div className="trade-body overflow-y-auto p-4 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* LEFT: MY POD */}
             <div className="rounded-2xl border-3 border-cyan-600/40 bg-cyan-50/70 p-3">

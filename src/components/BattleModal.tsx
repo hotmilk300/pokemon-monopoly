@@ -856,9 +856,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-xs">
-      <div className="relative w-full max-w-5xl overflow-hidden rounded-3xl border-4 border-slate-950 bg-slate-950 shadow-[10px_10px_0_#0f172a]">
-        <div className="relative aspect-[1080/560] w-full overflow-hidden">
+    <div className="m-modal fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-xs">
+      <div className="m-card battle-card relative w-full max-w-5xl overflow-hidden rounded-3xl border-4 border-slate-950 bg-slate-950 shadow-[10px_10px_0_#0f172a]">
+        <div className="battle-arena relative aspect-[1080/560] w-full overflow-hidden">
           {/* 60FPS 2.5D TFT Auto-Chess Canvas */}
           <canvas
             ref={canvasRef}

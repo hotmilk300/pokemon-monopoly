@@ -31,11 +31,11 @@ export const SafariModal: React.FC<SafariModalProps> = ({
   const currentBonds = evaluateBonds(player.pokemon);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
-      <div className="n-plaque animate-pop-banner w-full max-w-3xl overflow-hidden rounded-3xl">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs">
+      <div className="m-card n-plaque animate-pop-banner w-full max-w-3xl overflow-hidden rounded-3xl">
         {/* Hand-Drawn Manga Safari Park Banner */}
         <div
-          className="relative h-36 bg-cover bg-center px-5 py-3.5 flex items-end justify-between text-white border-b-4 border-slate-950"
+          className="safari-banner relative h-36 bg-cover bg-center px-5 py-3.5 flex items-end justify-between text-white border-b-4 border-slate-950"
           style={{ backgroundImage: `url('./assets/scenes/wild_forest.jpg')` }}
         >
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
@@ -56,8 +56,8 @@ export const SafariModal: React.FC<SafariModalProps> = ({
         </div>
 
         {/* 3 Paid Candidate Cards */}
-        <div className="p-5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="safari-body p-5">
+          <div className="safari-grid grid grid-cols-1 sm:grid-cols-3 gap-4">
             {candidateIds.map((spId) => {
               const sp = POKEMON_BY_ID[spId];
               if (!sp) return null;

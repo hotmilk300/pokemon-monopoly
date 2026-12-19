@@ -65,8 +65,8 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
   }, [dexFilter, speciesOwnerMap]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
-      <div className="n-plaque flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
+    <div className="m-modal fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs">
+      <div className="m-card n-plaque flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
         {/* Enlarged Kid-Friendly Header Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-4 text-white border-b-4 border-slate-900">
           <div className="flex flex-wrap gap-2.5">
@@ -98,7 +98,7 @@ export const TeamDrawer: React.FC<TeamDrawerProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="team-body flex-1 overflow-y-auto p-5">
           {/* ===== TEAM TAB: Quantified CP + 4 Stat Bars + RPG Equipment Slot! ===== */}
           {tab === 'team' && (
             <div className="space-y-4">
