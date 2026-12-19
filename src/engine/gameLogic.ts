@@ -465,6 +465,42 @@ export function getUnownedBaseCount(ownedFamilies: Record<number, string>): numb
   return BASE_WILD_SPECIES.filter((s) => !ownedFamilies[s.familyId] && !s.isLegendary).length;
 }
 
+// Safari Park VIP 3-Pick Pricing (tier-based meaningful money sink!)
+export function getSafariRecruitPrice(speciesId: number): number {
+  const sp = POKEMON_BY_ID[speciesId];
+  if (!sp) return 800;
+  if (sp.isLegendary || sp.tier === 'SS') return 2600;
+  if (sp.tier === 'S') return 1800;
+  if (sp.tier === 'A') return 1200;
+  if (sp.tier === 'B') return 800;
+  return 500;
+}
+
+// Pick 3 distinct unowned base-form Pokémon for Safari Park 3-choice recruitment (favors rarer & Safari species!)
+export function pickSafariCandidates(ownedFamilies: Record<number, string>, count = 3): number[] {
+  const pool = BASE_WILD_SPECIES.filter((s) => !ownedFamilies[s.familyId] && !s.isMythical);
+  if (pool.length === 0) return [];
+
+  const chosen: number[] = [];
+  const usedIds = new Set<number>();
+
+  for (let i = 0; i < count && usedIds.size < pool.length; i++) {
+    const avail = pool.filter((s) => !usedIds.has(s.id));
+    const weighted: number[] = [];
+    for (const s of avail) {
+      const safariBonus = s.habitats.includes('safari') ? 3 : 0;
+      const w = (s.rarity === 3 ? 2 : s.rarity === 2 ? 5 : s.rarity === 1 ? 6 : 3) + safariBonus;
+      for (let k = 0; k < w; k++) weighted.push(s.id);
+    }
+    const pick = weighted[Math.floor(Math.random() * weighted.length)];
+    if (pick !== undefined) {
+      usedIds.add(pick);
+      chosen.push(pick);
+    }
+  }
+  return chosen;
+}
+
 export function rollDiceValue(kind: DiceKind): number {
   const max = kind === 'ultra' ? 12 : kind === 'great' ? 9 : 6;
   return 1 + Math.floor(Math.random() * max);

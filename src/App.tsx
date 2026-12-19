@@ -17,6 +17,7 @@ import { ItemBagModal } from './components/ItemBagModal';
 import { MangaEventSplash } from './components/MangaEventSplash';
 import { PropertyModal } from './components/PropertyModal';
 import { RichmanBoard } from './components/RichmanBoard';
+import { SafariModal } from './components/SafariModal';
 import { DraftCeremony, SetupScreen } from './components/SetupScreen';
 import { ShopModal } from './components/ShopModal';
 import { TeamDrawer } from './components/TeamDrawer';
@@ -44,9 +45,11 @@ import {
   getGarrisonPokemon,
   getPartyPokemon,
   getPrevNodeId,
+  getSafariRecruitPrice,
   getUnownedBaseCount,
   grantTeamExp,
   pickBestTeamUids,
+  pickSafariCandidates,
   pickWildBaseSpecies,
   resolveHeadlessAutoChess,
   rollDiceValue,
@@ -177,6 +180,8 @@ export default function App() {
 
   const moveTimerRef = useRef<number | null>(null);
   const aiTimerRef = useRef<number | null>(null);
+  const beatTimerRef = useRef<number | null>(null);
+  const splashTimerRef = useRef<number | null>(null);
   const burstIdRef = useRef(1);
   const splashIdRef = useRef(1);
 
@@ -260,7 +265,7 @@ export default function App() {
         image = './assets/events/trap_toll.jpg';
         accent = 'linear-gradient(135deg, #dc2626, #991b1b)';
       }
-      showSplash({ image, badge: clean, accent, autoCloseMs: 1450 });
+      showSplash({ image, badge: clean, accent, autoCloseMs: 1250 });
     },
     [showSplash],
   );
@@ -390,7 +395,8 @@ export default function App() {
       incoming.money += econ.netDelta;
       incoming.energy = Math.min(incoming.maxEnergy, incoming.energy + econ.energyRegen);
       if (incoming.activeCooldownLeft > 0) incoming.activeCooldownLeft -= 1;
-      if (econ.isTaxDay && econ.taxIncome > 0 && incoming.isHuman && !leagueReviewRankings) {
+      const showTaxBeat = econ.isTaxDay && econ.taxIncome > 0 && !leagueReviewRankings;
+      if (showTaxBeat) {
         triggerCoins(econ.taxIncome, nextIdx, undefined, `💰 稅收 +₽${econ.taxIncome}`);
       }
 
@@ -450,13 +456,61 @@ export default function App() {
       if (humanCount > 1 && incoming.isHuman) {
         next.turnPhase = 'resolving';
         next.modal = { type: 'passTurn', nextPlayerId: incoming.id };
-      } else {
-        next.turnPhase = 'ready';
+        setState(next);
+        return;
       }
 
+      if (showTaxBeat) {
+        // Give Tax Day coins + HUD token bounce a crisp 850ms beat before the next player rolls!
+        next.turnPhase = 'resolving';
+        setState(next);
+        if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+        beatTimerRef.current = window.setTimeout(() => {
+          setState((cur) => (cur && cur.turnPhase === 'resolving' && !cur.modal ? { ...cur, turnPhase: 'ready' } : cur));
+        }, 850);
+        return;
+      }
+
+      next.turnPhase = 'ready';
       setState(next);
     },
-    [flashBanner],
+    [flashBanner, triggerCoins],
+  );
+
+  // Crisp Multi-Beat Turn Ender:
+  // Beat 1 (0ms): Close modal, update tokens/coins/buildings while STILL on current player
+  // Beat 2 (320ms): Pop Manga Event Splash Card
+  // Beat 3 (1720ms): Pause for impact to settle, THEN switch to next player!
+  const finishTurnWithBeat = useCallback(
+    (
+      settled: GameState,
+      opts?: {
+        banner?: string;
+        extraRoll?: boolean;
+        delayMs?: number;
+        splashDelayMs?: number;
+      },
+    ) => {
+      const next = cloneState(settled);
+      next.modal = null;
+      next.turnPhase = 'resolving';
+      setState(next);
+
+      if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
+      if (opts?.banner) {
+        const sDelay = opts.splashDelayMs ?? 320;
+        splashTimerRef.current = window.setTimeout(() => {
+          flashBanner(opts.banner!);
+        }, sDelay);
+      }
+
+      if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+      const totalWait = opts?.delayMs ?? (opts?.banner ? 1750 : 620);
+      beatTimerRef.current = window.setTimeout(() => {
+        advanceTurn(next, Boolean(opts?.extraRoll));
+      }, totalWait);
+    },
+    [advanceTurn, flashBanner],
   );
 
   // Resolve landing on a tile after all steps are completed
@@ -638,16 +692,48 @@ export default function App() {
             }
           }
           setState(next);
-          window.setTimeout(() => advanceTurn(next), 1500);
+          window.setTimeout(() => advanceTurn(next), 1850);
           return;
         }
 
-        if (node.type === 'wild' || node.type === 'safari') {
+        if (node.type === 'safari') {
+          const candidates = pickSafariCandidates(next.ownedFamilies, 3);
+          if (candidates.length === 0) {
+            grantTeamExp(player, 240);
+            finishTurnWithBeat(next, { banner: `🏋️ ${player.name} 在【${node.name}】完成特訓！` });
+          } else {
+            // AI picks the strongest affordable candidate from the 3 Safari choices!
+            const affordable = candidates
+              .map((id) => ({ id, price: getSafariRecruitPrice(id), bst: POKEMON_BY_ID[id]?.bst || 0 }))
+              .filter((c) => player.money >= c.price + 600)
+              .sort((a, b) => b.bst - a.bst);
+            if (affordable.length > 0) {
+              const pick = affordable[0];
+              const sp = POKEMON_BY_ID[pick.id];
+              player.money -= pick.price;
+              next.ownedFamilies[sp.familyId] = player.id;
+              registerSpecies(next, pick.id, player.id);
+              player.pokemon.push(
+                createOwnedPokemon(pick.id, 5 + Math.floor(next.round / 4), { round: next.round }),
+              );
+              triggerCoins(-pick.price, next.turnIndex);
+              next.logs.unshift(`🎟️ ${player.name} 在${node.name}花 ₽${pick.price} 選中【${sp.name}】！`);
+              finishTurnWithBeat(next, {
+                banner: `🎟️ ${player.name} 在樂園花 ₽${pick.price} 領養了【${sp.name}】！`,
+              });
+            } else {
+              finishTurnWithBeat(next, { delayMs: 750 });
+            }
+          }
+          return;
+        }
+
+        if (node.type === 'wild') {
           const spId = pickWildBaseSpecies(next.ownedFamilies, node.habitat, false);
           if (!spId) {
             grantTeamExp(player, 240);
             next.logs.unshift(`🏋️ ${player.name} 在【${node.name}】進行特訓，全隊大幅升級！`);
-            flashBanner(`🏋️ ${player.name} 完成全隊特訓！`);
+            finishTurnWithBeat(next, { banner: `🏋️ ${player.name} 完成全隊特訓！` });
           } else if (player.inventory.pokeBall > 0 && Math.random() < 0.52) {
             player.inventory.pokeBall -= 1;
             const sp = POKEMON_BY_ID[spId];
@@ -655,21 +741,18 @@ export default function App() {
             registerSpecies(next, spId, player.id);
             player.pokemon.push(createOwnedPokemon(spId, 4 + Math.floor(next.round / 4), { round: next.round }));
             next.logs.unshift(`🔴 ${player.name} 收服了【${sp.name}】！`);
-            flashBanner(`🔴 ${player.name} 收服了【${sp.name}】！`);
+            finishTurnWithBeat(next, { banner: `🔴 ${player.name} 收服了【${sp.name}】！` });
           } else {
             next.logs.unshift(`🌿 ${player.name} 探索了${node.name}。`);
+            finishTurnWithBeat(next, { delayMs: 750 });
           }
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1450);
           return;
         }
 
         if (node.type === 'center' || node.type === 'start') {
           player.pokemon.forEach((m) => (m.hp = m.maxHp));
           player.energy = player.maxEnergy;
-          flashBanner(`💖 ${player.name} 在${node.name}補滿體力與能量！`);
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1350);
+          finishTurnWithBeat(next, { banner: `💖 ${player.name} 在${node.name}補滿體力與能量！` });
           return;
         }
 
@@ -772,9 +855,7 @@ export default function App() {
             player.nodeId = findSafeTeleportNode(next.players, eff.teleportNodeId, player.id);
           }
           next.logs.unshift(`🎲 ${player.name} 觸發命運【${card.title}】：${eff.summary}`);
-          flashBanner(`🎲 ${player.name}：${card.title}`);
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1050);
+          finishTurnWithBeat(next, { banner: `🎲 ${player.name}：${card.title}` });
           return;
         }
 
@@ -816,8 +897,15 @@ export default function App() {
         } else {
           next.modal = { type: 'property', nodeId };
         }
-      } else if (node.type === 'wild' || node.type === 'safari') {
-        const allowLeg = node.type === 'safari' || node.habitat === 'power' || node.habitat === 'volcano';
+      } else if (node.type === 'safari') {
+        const candidates = pickSafariCandidates(next.ownedFamilies, 3);
+        if (candidates.length > 0) {
+          next.modal = { type: 'safari', nodeId, candidateIds: candidates };
+        } else {
+          next.modal = { type: 'wild', nodeId, speciesId: null, isTraining: true };
+        }
+      } else if (node.type === 'wild') {
+        const allowLeg = node.habitat === 'power' || node.habitat === 'volcano';
         const spId = pickWildBaseSpecies(next.ownedFamilies, node.habitat, allowLeg);
         const allCaught = getUnownedBaseCount(next.ownedFamilies) === 0 && !spId;
         next.modal = { type: 'wild', nodeId, speciesId: spId, isTraining: allCaught || !spId };
@@ -842,19 +930,19 @@ export default function App() {
         });
         player.energy = player.maxEnergy;
         sfx.playFanfare();
-        flashBanner(
-          fee === 0
-            ? `💖 ${node.name}免費補滿全隊體力與 ⚡能量！`
-            : `💖 寶可夢中心（₽300）：全隊回復滿血 ＋ ⚡能量全滿！`,
-        );
-        setState(next);
-        window.setTimeout(() => advanceTurn(next), 1200);
+        if (fee > 0) triggerCoins(-fee, next.turnIndex);
+        finishTurnWithBeat(next, {
+          banner:
+            fee === 0
+              ? `💖 ${node.name}免費補滿全隊體力與 ⚡能量！`
+              : `💖 寶可夢中心（₽300）：全隊回復滿血 ＋ ⚡能量全滿！`,
+        });
         return;
       }
 
       setState(next);
     },
-    [advanceTurn, flashBanner, triggerCoins],
+    [advanceTurn, finishTurnWithBeat, flashBanner, triggerCoins],
   );
 
   // Step-by-step animated walker (handles forks & passing Indigo Plateau salary!)
@@ -919,7 +1007,11 @@ export default function App() {
           }
 
           if (remainingAfter <= 0) {
-            resolveLanding(next, toId);
+            // Crisp 380ms landing beat: player plants feet clearly on tile BEFORE event/modal pops!
+            next.turnPhase = 'resolving';
+            setState(next);
+            if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+            beatTimerRef.current = window.setTimeout(() => resolveLanding(next, toId), 380);
             return;
           }
 
@@ -1001,8 +1093,14 @@ export default function App() {
     walkStep(next, curNode.id, firstTarget, rolledSteps - 1);
   }, [state, walkStep]);
 
-  // Helper to show evolution celebration if team EXP triggered an evolution!
-  const applyExpAndAdvance = (next: GameState, player: PlayerState, exp: number, extraRoll = false) => {
+  // Helper to show evolution celebration if team EXP triggered an evolution, else finish turn with crisp multi-beat pacing!
+  const applyExpAndAdvance = (
+    next: GameState,
+    player: PlayerState,
+    exp: number,
+    extraRoll = false,
+    banner?: string,
+  ) => {
     const { evolved } = grantTeamExp(player, exp);
     for (const ev of evolved) {
       registerSpecies(next, ev.toId, player.id);
@@ -1020,7 +1118,7 @@ export default function App() {
       };
       setState(next);
     } else {
-      advanceTurn(next, extraRoll);
+      finishTurnWithBeat(next, { banner, extraRoll });
     }
   };
 
@@ -1145,11 +1243,13 @@ export default function App() {
     }
   }, [state, eventSplash, handleRollDice, handleUseActiveSkill]);
 
-  // Cleanup animation frames on unmount
+  // Cleanup animation frames & beat timers on unmount
   useEffect(() => {
     return () => {
       if (moveTimerRef.current) cancelAnimationFrame(moveTimerRef.current);
       if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
+      if (beatTimerRef.current) clearTimeout(beatTimerRef.current);
+      if (splashTimerRef.current) clearTimeout(splashTimerRef.current);
     };
   }, []);
 
@@ -1569,8 +1669,7 @@ export default function App() {
             sfx.playConstruction();
             triggerCoins(-price, next.turnIndex);
             triggerConfetti();
-            flashBanner(`🚩 成功佔領【${node.name}】！`);
-            applyExpAndAdvance(next, pl, 90);
+            applyExpAndAdvance(next, pl, 90, false, `🚩 成功佔領【${node.name}】！`);
           }}
           onUpdateGarrison={(defenderUids) => {
             const next = cloneState(state);
@@ -1637,8 +1736,7 @@ export default function App() {
             owner.money += toll;
             pl.reputation += 1;
             triggerCoins(-toll, next.turnIndex, ownerIdx);
-            flashBanner(`💰 支付過路費 ₽${toll} 給 ${owner.name}`);
-            advanceTurn(next);
+            finishTurnWithBeat(next, { banner: `💰 支付過路費 ₽${toll} 給 ${owner.name}` });
           }}
           onUseSmokeBall={() => {
             const next = cloneState(state);
@@ -1646,8 +1744,7 @@ export default function App() {
             if (pl.inventory.smokeBall <= 0) return;
             pl.inventory.smokeBall -= 1;
             sfx.playClick();
-            flashBanner('💨 丟出煙霧彈！免付過路費溜之大吉！');
-            advanceTurn(next);
+            finishTurnWithBeat(next, { banner: '💨 丟出煙霧彈！免付過路費溜之大吉！' });
           }}
           onStartBattle={(mode: BattleMode, teamUids: string[], energyCost: number) => {
             const next = cloneState(state);
@@ -1696,7 +1793,7 @@ export default function App() {
             };
             setState(next);
           }}
-          onClose={() => advanceTurn(state)}
+          onClose={() => finishTurnWithBeat(state, { delayMs: 420 })}
         />
       )}
 
@@ -1903,8 +2000,7 @@ export default function App() {
                     pl.money -= toll;
                     own.money += toll;
                     triggerCoins(-toll, next.turnIndex, ownerIdx);
-                    flashBanner(`💰 付給 ${own.name} 城鎮過路費 ₽${toll}！`);
-                    advanceTurn(next);
+                    finishTurnWithBeat(next, { banner: `💰 付給 ${own.name} 城鎮過路費 ₽${toll}！` });
                   }}
                   className="n-btn w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3.5 text-2xl font-black text-white cursor-pointer"
                 >
@@ -2109,6 +2205,35 @@ export default function App() {
         );
       })()}
 
+      {/* 2A. Safari Park VIP Paid 3-Choice Modal */}
+      {state.modal?.type === 'safari' && (
+        <SafariModal
+          player={activePlayer}
+          nodeName={NODE_BY_ID[state.modal.nodeId].name}
+          round={state.round}
+          candidateIds={state.modal.candidateIds}
+          onRecruit={(spId, price) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.money < price) return;
+            const sp = POKEMON_BY_ID[spId];
+            pl.money -= price;
+            next.ownedFamilies[sp.familyId] = pl.id;
+            registerSpecies(next, spId, pl.id);
+            pl.pokemon.push(
+              createOwnedPokemon(spId, 5 + Math.floor(next.round / 4), {
+                friendship: 55,
+                round: next.round,
+              }),
+            );
+            triggerCoins(-price, next.turnIndex);
+            triggerConfetti();
+            applyExpAndAdvance(next, pl, 90, false, `🎟️ 在樂園花 ₽${price} 收服了【${sp.name}】！`);
+          }}
+          onClose={() => finishTurnWithBeat(state, { delayMs: 420 })}
+        />
+      )}
+
       {/* 2. Wild Catch / Training Modal */}
       {state.modal?.type === 'wild' && (
         <WildCatchModal
@@ -2137,14 +2262,12 @@ export default function App() {
               pl.bossUnlocked = true;
             }
             triggerConfetti();
-            flashBanner(`🎉 成功收服了【${sp.name}】！`);
-            applyExpAndAdvance(next, pl, 110);
+            applyExpAndAdvance(next, pl, 110, false, `🎉 成功收服了【${sp.name}】！`);
           }}
           onTrainingComplete={(expGain) => {
             const next = cloneState(state);
             const pl = next.players[next.turnIndex];
-            flashBanner(`🏋️ 特訓大成功！全隊獲得 +${expGain} 經驗值！`);
-            applyExpAndAdvance(next, pl, expGain);
+            applyExpAndAdvance(next, pl, expGain, false, `🏋️ 特訓大成功！全隊獲得 +${expGain} 經驗值！`);
           }}
           onFinish={(used) => {
             const next = cloneState(state);
@@ -2155,7 +2278,7 @@ export default function App() {
                 (pl.inventory[key] as number) = Math.max(0, (pl.inventory[key] as number) - cnt);
               }
             }
-            advanceTurn(next);
+            finishTurnWithBeat(next, { delayMs: 480 });
           }}
         />
       )}
@@ -2181,7 +2304,7 @@ export default function App() {
             triggerCoins(-item.price, next.turnIndex);
             setState(next);
           }}
-          onClose={() => advanceTurn(state)}
+          onClose={() => finishTurnWithBeat(state, { delayMs: 420 })}
         />
       )}
 
@@ -2207,10 +2330,9 @@ export default function App() {
             next.ownedFamilies[tgtMon.familyId] = me.id;
             registerSpecies(next, myMon.speciesId, tgt.id);
             registerSpecies(next, tgtMon.speciesId, me.id);
-            flashBanner(
-              `🔄 連線交換成功！獲得【${POKEMON_BY_ID[tgtMon.speciesId].name}】！`,
-            );
-            advanceTurn(next);
+            finishTurnWithBeat(next, {
+              banner: `🔄 連線交換成功！獲得【${POKEMON_BY_ID[tgtMon.speciesId].name}】！`,
+            });
           }}
           onDollHeist={(tgtPid, tgtUid) => {
             const next = cloneState(state);
@@ -2247,7 +2369,7 @@ export default function App() {
               };
             }
           }}
-          onClose={() => advanceTurn(state)}
+          onClose={() => finishTurnWithBeat(state, { delayMs: 420 })}
         />
       )}
 
@@ -2269,12 +2391,10 @@ export default function App() {
             if (choiceOutcome === 'safe') {
               if (card.id === 'magikarp_salesman') {
                 pl.inventory.pokeBall += 2;
-                flashBanner('🎁 穩健收下精靈球 ×2！');
-                advanceTurn(next);
+                finishTurnWithBeat(next, { banner: '🎁 穩健收下精靈球 ×2！' });
                 return;
               }
-              flashBanner('🍬 和平離開，全隊獲得 90 經驗！');
-              applyExpAndAdvance(next, pl, 90);
+              applyExpAndAdvance(next, pl, 90, false, '🍬 和平離開，全隊獲得 90 經驗！');
               return;
             }
             if (choiceOutcome === 'risk') {
@@ -2286,12 +2406,11 @@ export default function App() {
                   triggerCoins(900, next.turnIndex);
                   triggerConfetti();
                   sfx.playFanfare();
-                  flashBanner('🎉 開出特獎！淨賺 ₽900 ＋ 金色骰 ×1！');
+                  finishTurnWithBeat(next, { banner: '🎉 開出特獎！淨賺 ₽900 ＋ 金色骰 ×1！' });
                 } else {
                   triggerCoins(-500, next.turnIndex);
-                  flashBanner('💦 裡面只有鯉魚王貼紙…損失 ₽500！');
+                  finishTurnWithBeat(next, { banner: '💦 裡面只有鯉魚王貼紙…損失 ₽500！' });
                 }
-                advanceTurn(next);
                 return;
               }
               if (Math.random() < 0.6) {
@@ -2300,13 +2419,12 @@ export default function App() {
                 triggerCoins(1500, next.turnIndex);
                 triggerConfetti();
                 sfx.playFanfare();
-                flashBanner('🎉 大贏特贏！獲得 ₽1,500 ＋ 100⚡！');
+                finishTurnWithBeat(next, { banner: '🎉 大贏特贏！獲得 ₽1,500 ＋ 100⚡！' });
               } else {
                 pl.money -= 600;
                 triggerCoins(-600, next.turnIndex);
-                flashBanner('💦 猜拳落敗，損失 ₽600！');
+                finishTurnWithBeat(next, { banner: '💦 猜拳落敗，損失 ₽600！' });
               }
-              advanceTurn(next);
               return;
             }
 
@@ -2342,11 +2460,11 @@ export default function App() {
             if (eff.skipTurn) pl.skipTurn = true;
             if (eff.extraRoll) pl.freeRollNext = true;
 
-            flashBanner(`${card.emoji} ${eff.summary}`);
+            const evBanner = `${card.emoji} ${eff.summary}`;
             if (eff.expAll) {
-              applyExpAndAdvance(next, pl, eff.expAll, Boolean(eff.extraRoll));
+              applyExpAndAdvance(next, pl, eff.expAll, Boolean(eff.extraRoll), evBanner);
             } else {
-              advanceTurn(next, Boolean(eff.extraRoll));
+              finishTurnWithBeat(next, { banner: evBanner, extraRoll: Boolean(eff.extraRoll) });
             }
           }}
         />
@@ -2406,8 +2524,7 @@ export default function App() {
                     pl.mewClues = Math.min(3, pl.mewClues + 1);
                     pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
                     sfx.playFanfare();
-                    flashBanner(`✨ 夢幻線索 ${pl.mewClues}/3`);
-                    advanceTurn(next);
+                    finishTurnWithBeat(next, { banner: `✨ 夢幻線索 ${pl.mewClues}/3` });
                   }}
                   className="n-btn mt-4 w-full rounded-2xl bg-gradient-to-r from-pink-500 to-purple-600 py-3 text-base font-black text-white cursor-pointer"
                 >
@@ -2443,8 +2560,8 @@ export default function App() {
                     onClick={() => {
                       const next = cloneState(state);
                       next.players[next.turnIndex].money += 1000;
-                      sfx.playCoin();
-                      advanceTurn(next);
+                      triggerCoins(1000, next.turnIndex);
+                      finishTurnWithBeat(next, { banner: '👑 領取石英高原津貼 +₽1,000！' });
                     }}
                     className="n-btn flex-1 rounded-2xl bg-slate-600 py-3 text-base font-black text-white cursor-pointer"
                   >
@@ -2541,8 +2658,13 @@ export default function App() {
               loser.nodeId = findUnoccupiedBackNode(next.players, ctx.nodeId, loser.id);
               triggerCoins(-fine, loserIdx, winnerIdx, `💸 -₽${fine}`);
               if (winner.isHuman) triggerConfetti();
-              flashBanner(`⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`);
-              applyExpAndAdvance(next, winner, 120);
+              applyExpAndAdvance(
+                next,
+                winner,
+                120,
+                false,
+                `⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`,
+              );
               return;
             }
 
@@ -2581,18 +2703,30 @@ export default function App() {
                       sorted.slice(0, pickCnt).map((m) => m.uid),
                     );
                   }
-                  flashBanner(`🏰 ${atk.name} 攻下了【${NODE_BY_ID[ctx.nodeId].name}】並派兵駐守！`);
-                  applyExpAndAdvance(next, atk, 150);
+                  applyExpAndAdvance(
+                    next,
+                    atk,
+                    150,
+                    false,
+                    `🏰 ${atk.name} 攻下了【${NODE_BY_ID[ctx.nodeId].name}】並派兵駐守！`,
+                  );
                   return;
                 }
               } else if (ctx.mode === 'team') {
                 atk.money += 400;
                 triggerCoins(400, atkIdx);
-                flashBanner(`⚡ ${atk.name} 5v5 羈絆團戰大勝！免付過路費再賺 ₽400！`);
+                applyExpAndAdvance(
+                  next,
+                  atk,
+                  150,
+                  false,
+                  `⚡ ${atk.name} 5v5 羈絆團戰大勝！免付過路費再賺 ₽400！`,
+                );
+                return;
               } else {
-                flashBanner(`⚔️ ${atk.name} 單挑勝利！免付過路費！`);
+                applyExpAndAdvance(next, atk, 150, false, `⚔️ ${atk.name} 單挑勝利！免付過路費！`);
+                return;
               }
-              applyExpAndAdvance(next, atk, 150);
             } else {
               atk.winStreak = 0;
               const marketMult = prop?.specialization === 'market' ? 1.2 : 1.0;
@@ -2603,8 +2737,7 @@ export default function App() {
               if (ctx.mode === 'siege') {
                 prop.shieldEnergy = remainingShield;
               }
-              flashBanner(`💥 挑戰落敗！付給 ${def.name} ₽${penalty}！`);
-              applyExpAndAdvance(next, atk, 60);
+              applyExpAndAdvance(next, atk, 60, false, `💥 挑戰落敗！付給 ${def.name} ₽${penalty}！`);
             }
           }}
         />

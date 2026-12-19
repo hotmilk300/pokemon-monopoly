@@ -329,6 +329,7 @@ export type ActiveModal =
       nodeId: number;
     }
   | { type: 'wild'; nodeId: number; speciesId: number | null; isTraining: boolean; isMew?: boolean }
+  | { type: 'safari'; nodeId: number; candidateIds: number[] }
   | { type: 'shop'; nodeId: number }
   | { type: 'trade'; nodeId: number }
   | { type: 'event'; nodeId: number; card: EventCard }
