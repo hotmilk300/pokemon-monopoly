@@ -1,0 +1,643 @@
+import { ALL_BONDS } from '../data/bonds';
+import { KANTO_NODES, NODE_BY_ID } from '../data/mapKanto';
+import {
+  BASE_WILD_SPECIES,
+  getUpkeepByTier,
+  isSuperEffective,
+  POKEMON_BY_ID,
+} from '../data/pokemon';
+import { TRAINER_BY_ID } from '../data/trainers';
+import {
+  ActiveBond,
+  DiceKind,
+  GameConfig,
+  GameState,
+  Habitat,
+  Inventory,
+  OwnedPokemon,
+  PlayerState,
+  PropertyState,
+  TrainerId,
+} from '../types/game';
+
+let uidCounter = 1;
+export function nextUid(prefix = 'mon'): string {
+  uidCounter += 1;
+  return `${prefix}_${Date.now().toString(36)}_${uidCounter}`;
+}
+
+export function calcMaxHp(speciesId: number, level: number): number {
+  const sp = POKEMON_BY_ID[speciesId];
+  const base = sp ? sp.hp : 50;
+  return Math.round((45 + base * 0.85) * (1 + (level - 1) * 0.055));
+}
+
+export function calcStats(mon: OwnedPokemon, trainerId?: TrainerId) {
+  const sp = POKEMON_BY_ID[mon.speciesId];
+  const lvScale = 1 + (mon.level - 1) * 0.055;
+  let atk = sp.atk * lvScale;
+  let def = sp.def * lvScale;
+  let spd = sp.spd;
+
+  if (mon.equippedItem === 'expertBelt') atk *= 1.15;
+  if (mon.equippedItem === 'sootheBell') def *= 1.12;
+  if (mon.friendship >= 80) {
+    atk *= 1.06;
+    def *= 1.06;
+  }
+
+  if (trainerId === 'misty' && sp.type === 'water') {
+    atk *= 1.15;
+    def *= 1.15;
+  } else if (trainerId === 'sabrina' && (sp.type === 'psychic' || sp.type === 'poison')) {
+    atk *= 1.15;
+    def *= 1.15;
+  } else if (trainerId === 'lance' && sp.type === 'dragon') {
+    atk *= 1.18;
+    def *= 1.18;
+  } else if (trainerId === 'cynthia') {
+    atk *= 1.08;
+  }
+
+  if (sp.id === 151) {
+    // Mew is intentionally boss-killer strong!
+    atk *= 1.3;
+    def *= 1.25;
+  }
+
+  return {
+    atk: Math.round(atk),
+    def: Math.round(def),
+    spd: Math.round(spd),
+    powerScore: Math.round(atk * 1.15 + def * 0.9 + mon.maxHp * 0.45),
+  };
+}
+
+export function createOwnedPokemon(
+  speciesId: number,
+  level = 4,
+  opts?: { isStarter?: boolean; friendship?: number; round?: number },
+): OwnedPokemon {
+  const sp = POKEMON_BY_ID[speciesId];
+  const maxHp = calcMaxHp(speciesId, level);
+  return {
+    uid: nextUid('p'),
+    speciesId,
+    familyId: sp.familyId,
+    level,
+    exp: 0,
+    hp: maxHp,
+    maxHp,
+    friendship: opts?.friendship ?? (opts?.isStarter ? 85 : 50),
+    isStarter: opts?.isStarter,
+    protectedUntilRound: (opts?.round ?? 1) + 2,
+  };
+}
+
+export function expNeededForNextLevel(level: number): number {
+  return 70 + level * 35;
+}
+
+export function grantTeamExp(
+  player: PlayerState,
+  baseExp: number,
+): { evolved: { fromId: number; toId: number; monName: string }[] } {
+  const evolved: { fromId: number; toId: number; monName: string }[] = [];
+  const hasExpShare = player.pokemon.some((m) => m.equippedItem === 'expShare');
+  const redBonus = player.trainerId === 'red' ? 1.15 : 1;
+  const totalExp = Math.round(baseExp * (hasExpShare ? 1.35 : 1) * redBonus);
+
+  for (const mon of player.pokemon) {
+    if (mon.level >= 25) continue;
+    mon.exp += totalExp;
+    mon.friendship = Math.min(100, mon.friendship + 2);
+    while (mon.level < 25 && mon.exp >= expNeededForNextLevel(mon.level)) {
+      mon.exp -= expNeededForNextLevel(mon.level);
+      mon.level += 1;
+      const sp = POKEMON_BY_ID[mon.speciesId];
+      if (sp.evolvesTo && sp.evolvesTo.length > 0 && sp.evolveLv && mon.level >= sp.evolveLv) {
+        const nextId = sp.evolvesTo[Math.floor(Math.random() * sp.evolvesTo.length)];
+        const fromId = mon.speciesId;
+        mon.speciesId = nextId;
+        const nextSp = POKEMON_BY_ID[nextId];
+        evolved.push({ fromId, toId: nextId, monName: nextSp.name });
+      }
+      const newMax = calcMaxHp(mon.speciesId, mon.level);
+      const gain = Math.max(0, newMax - mon.maxHp);
+      mon.maxHp = newMax;
+      mon.hp = Math.min(newMax, mon.hp + gain + 10);
+    }
+  }
+  return { evolved };
+}
+
+export function createInitialInventory(trainerId: TrainerId): Inventory {
+  return {
+    pokeBall: 6,
+    greatBall: 2,
+    ultraBall: 1,
+    masterBall: 0,
+    razzBerry: 2,
+    goldenRazz: 0,
+    greatDice: 2,
+    ultraDice: 1,
+    potion: 2,
+    energyDrink: 1,
+    substituteDoll: trainerId === 'rocket' ? 1 : 0,
+    smokeBall: 1,
+    equipment: {},
+    specialties: {},
+  };
+}
+
+export function createInitialProperties(): Record<number, PropertyState> {
+  const props: Record<number, PropertyState> = {};
+  for (const n of KANTO_NODES) {
+    if (n.type === 'gym' || n.type === 'town') {
+      props[n.id] = {
+        nodeId: n.id,
+        ownerId: null,
+        level: 1,
+        defenderUids: [],
+        shieldEnergy: 0,
+        maxShieldEnergy: n.type === 'gym' ? 180 : 90,
+        acquiredRound: 0,
+      };
+    }
+  }
+  return props;
+}
+
+export function getPartyPokemon(player: PlayerState): OwnedPokemon[] {
+  return player.pokemon.filter((m) => m.assignedNodeId === undefined);
+}
+
+export function getGarrisonPokemon(player: PlayerState, nodeId: number): OwnedPokemon[] {
+  return player.pokemon.filter((m) => m.assignedNodeId === nodeId);
+}
+
+export function calcPokemonCP(mon: OwnedPokemon, trainerId?: TrainerId): number {
+  const s = calcStats(mon, trainerId);
+  return Math.round(s.atk * 2.2 + s.def * 1.9 + mon.maxHp * 1.1 + s.spd * 0.9);
+}
+
+export function calcTeamCP(mons: OwnedPokemon[], trainerId?: TrainerId): number {
+  const base = mons.reduce((sum, m) => sum + calcPokemonCP(m, trainerId), 0);
+  const b = evaluateBonds(mons);
+  return Math.round(base * (1 + (b.totalAtkBonus + b.totalDefBonus) * 0.5));
+}
+
+export function getPrevNodeId(nodeId: number): number {
+  const parent = KANTO_NODES.find((n) => n.next.includes(nodeId));
+  return parent ? parent.id : (nodeId + KANTO_NODES.length - 1) % KANTO_NODES.length;
+}
+
+// Create initial game state & snake-draft base-form unique Pokémon + RANDOM SPREAD SPAWN NODES!
+export function createNewGame(config: GameConfig): {
+  state: GameState;
+  draftReveals: { playerId: string; speciesId: number; isStarter: boolean }[];
+} {
+  const ownedFamilies: Record<number, string> = {};
+  const players: PlayerState[] = [];
+  const draftReveals: { playerId: string; speciesId: number; isStarter: boolean }[] = [];
+
+  // Pick 4 well-separated safe spawn tiles around Kanto so players NEVER start bunched together!
+  const spawnBuckets = [
+    [0, 1, 29],
+    [8, 9, 11],
+    [15, 18, 19],
+    [22, 26, 28],
+  ];
+  const shuffledBuckets = [...spawnBuckets].sort(() => Math.random() - 0.5);
+  const startNodes = shuffledBuckets.map((b) => b[Math.floor(Math.random() * b.length)]);
+
+  config.players.forEach((slot, idx) => {
+    const def = TRAINER_BY_ID[slot.trainerId];
+    const pid = `p_${idx}`;
+    const partnerSp = POKEMON_BY_ID[def.partnerId];
+    ownedFamilies[partnerSp.familyId] = pid;
+    const starterMon = createOwnedPokemon(def.partnerId, 5, { isStarter: true, friendship: 85, round: 1 });
+    draftReveals.push({ playerId: pid, speciesId: def.partnerId, isStarter: true });
+
+    const seatBonus = idx * 250;
+    players.push({
+      id: pid,
+      trainerId: def.id,
+      name: def.name,
+      isHuman: slot.isHuman,
+      color: def.color,
+      lightColor: def.lightColor,
+      money: 8000 + def.startMoneyDelta + seatBonus,
+      energy: 220 + def.startEnergyDelta,
+      maxEnergy: 500,
+      nodeId: startNodes[idx] ?? 0,
+      pokemon: [starterMon],
+      inventory: createInitialInventory(def.id),
+      mewClues: 0,
+      hasMew: false,
+      bossUnlocked: false,
+      activeCooldownLeft: 0,
+      bankrupt: false,
+      reputation: 0,
+      winStreak: 0,
+      skipTurn: false,
+      freeRollNext: false,
+      battleWins: 0,
+    });
+  });
+
+  // Snake draft base-form unique Pokémon (only base forms, never legendaries/mythicals in initial draft)
+  const commonPool = BASE_WILD_SPECIES.filter(
+    (s) => !ownedFamilies[s.familyId] && !s.isLegendary && s.rarity <= 1,
+  );
+  const elitePool = BASE_WILD_SPECIES.filter(
+    (s) => !ownedFamilies[s.familyId] && !s.isLegendary && s.rarity >= 1 && s.bst >= 330,
+  );
+
+  const pickRandomFrom = (pool: typeof BASE_WILD_SPECIES) => {
+    const avail = pool.filter((s) => !ownedFamilies[s.familyId]);
+    if (avail.length === 0) return null;
+    return avail[Math.floor(Math.random() * avail.length)];
+  };
+
+  // Determine how many drafted mons per player
+  const maxPicks = Math.max(
+    ...players.map((p) => {
+      const rule = TRAINER_BY_ID[p.trainerId].draftRule;
+      return rule === 'rocket' ? 5 : rule === 'cynthia' ? 2 : 3;
+    }),
+  );
+
+  for (let round = 0; round < maxPicks; round++) {
+    const order = round % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+    for (const idx of order) {
+      const pl = players[idx];
+      if (!pl) continue;
+      const rule = TRAINER_BY_ID[pl.trainerId].draftRule;
+      const targetCount = rule === 'rocket' ? 5 : rule === 'cynthia' ? 2 : 3;
+      if (round >= targetCount) continue;
+
+      const sp = rule === 'cynthia' ? pickRandomFrom(elitePool) : pickRandomFrom(commonPool);
+      if (!sp) continue;
+      ownedFamilies[sp.familyId] = pl.id;
+      const startLv = rule === 'cynthia' ? 6 : 4;
+      const startFriend = rule === 'rocket' ? 36 : 45 + Math.floor(Math.random() * 20);
+      pl.pokemon.push(createOwnedPokemon(sp.id, startLv, { friendship: startFriend, round: 1 }));
+      draftReveals.push({ playerId: pl.id, speciesId: sp.id, isStarter: false });
+    }
+  }
+
+  return {
+    draftReveals,
+    state: {
+      phase: 'draft',
+      config,
+      round: 1,
+      turnIndex: 0,
+      players,
+      properties: createInitialProperties(),
+      ownedFamilies,
+      usedEventIds: [],
+      turnPhase: 'ready',
+      selectedDice: 'poke',
+      diceValue: null,
+      stepsRemaining: 0,
+      modal: null,
+      logs: ['歡迎來到《阿冬的寶可夢大富翁》！四位訓練家從關都各地出發！'],
+      muted: false,
+    },
+  };
+}
+
+// Compute active Auto-Chess Bonds for a list of Pokémon (both Type Bonds & Theme Bonds!)
+export function evaluateBonds(team: OwnedPokemon[]): {
+  activeBonds: ActiveBond[];
+  nearBonds: ActiveBond[];
+  totalAtkBonus: number;
+  totalDefBonus: number;
+  totalEnergyBonus: number;
+} {
+  const familySet = new Set(team.map((m) => m.familyId));
+  const typeCounts: Record<string, number> = {};
+  for (const m of team) {
+    const sp = POKEMON_BY_ID[m.speciesId];
+    if (sp) typeCounts[sp.type] = (typeCounts[sp.type] || 0) + 1;
+  }
+
+  const activeBonds: ActiveBond[] = [];
+  const nearBonds: ActiveBond[] = [];
+
+  for (const bond of ALL_BONDS) {
+    if (bond.category === 'type' && bond.requiredType && bond.tiers) {
+      const cnt = typeCounts[bond.requiredType] || 0;
+      let matchedTier = null;
+      for (const t of bond.tiers) {
+        if (cnt >= t.count) matchedTier = t;
+      }
+      if (matchedTier) {
+        activeBonds.push({
+          bond,
+          currentCount: cnt,
+          targetCount: matchedTier.count,
+          atkBonus: matchedTier.atkBonus,
+          defBonus: matchedTier.defBonus,
+          energyBonus: 0,
+          active: true,
+          missingFamilyIds: [],
+        });
+      }
+    } else if (bond.category === 'theme' && bond.familyIds && bond.minCount) {
+      const matched = bond.familyIds.filter((fid) => familySet.has(fid));
+      const missing = bond.familyIds.filter((fid) => !familySet.has(fid));
+      if (matched.length >= bond.minCount) {
+        const ratio = matched.length === bond.familyIds.length ? 1 : 0.65;
+        activeBonds.push({
+          bond,
+          currentCount: matched.length,
+          targetCount: bond.familyIds.length,
+          atkBonus: +(bond.atkBonus! * ratio).toFixed(2),
+          defBonus: +(bond.defBonus! * ratio).toFixed(2),
+          energyBonus: Math.round((bond.energyBonus || 0) * ratio),
+          active: true,
+          missingFamilyIds: missing,
+        });
+      } else if (matched.length >= 1 && missing.length <= 2) {
+        nearBonds.push({
+          bond,
+          currentCount: matched.length,
+          targetCount: bond.minCount,
+          atkBonus: bond.atkBonus || 0,
+          defBonus: bond.defBonus || 0,
+          energyBonus: bond.energyBonus || 0,
+          active: false,
+          missingFamilyIds: missing,
+        });
+      }
+    }
+  }
+
+  // Cap total combat bond bonus so tiers & evolution still matter
+  const rawAtk = activeBonds.reduce((s, b) => s + b.atkBonus, 0);
+  const rawDef = activeBonds.reduce((s, b) => s + b.defBonus, 0);
+  const rawEnergy = activeBonds.reduce((s, b) => s + b.energyBonus, 0);
+
+  return {
+    activeBonds,
+    nearBonds: nearBonds.sort((a, b) => a.missingFamilyIds.length - b.missingFamilyIds.length),
+    totalAtkBonus: Math.min(0.55, rawAtk),
+    totalDefBonus: Math.min(0.45, rawDef),
+    totalEnergyBonus: Math.min(100, rawEnergy),
+  };
+}
+
+// Pick an UNOWNED BASE-FORM wild species for a habitat!
+// Rule: ONLY base forms spawn in wild/safari. If ALL base forms are collected, returns null -> triggers 特訓場!
+export function pickWildBaseSpecies(
+  ownedFamilies: Record<number, string>,
+  habitat: Habitat | undefined,
+  includeLegendary = false,
+): number | null {
+  const allUnowned = BASE_WILD_SPECIES.filter(
+    (s) => !ownedFamilies[s.familyId] && (includeLegendary || !s.isLegendary),
+  );
+  if (allUnowned.length === 0) return null;
+
+  const habMatches = habitat
+    ? allUnowned.filter((s) => s.habitats.includes(habitat))
+    : allUnowned;
+  const pool = habMatches.length > 0 ? habMatches : allUnowned;
+
+  const weighted: number[] = [];
+  for (const s of pool) {
+    const w = s.rarity === 0 ? 10 : s.rarity === 1 ? 6 : s.rarity === 2 ? 3 : 1;
+    for (let i = 0; i < w; i++) weighted.push(s.id);
+  }
+  return weighted[Math.floor(Math.random() * weighted.length)];
+}
+
+export function getUnownedBaseCount(ownedFamilies: Record<number, string>): number {
+  return BASE_WILD_SPECIES.filter((s) => !ownedFamilies[s.familyId] && !s.isLegendary).length;
+}
+
+export function rollDiceValue(kind: DiceKind): number {
+  const max = kind === 'ultra' ? 12 : kind === 'great' ? 9 : 6;
+  return 1 + Math.floor(Math.random() * max);
+}
+
+// Calculate property toll (with simple, transparent 3-rule anti-snowball!)
+export function calculatePropertyToll(
+  state: GameState,
+  nodeId: number,
+  payer: PlayerState,
+): number {
+  const node = NODE_BY_ID[nodeId];
+  const prop = state.properties[nodeId];
+  if (!node || !prop || !prop.ownerId) return 0;
+  const owner = state.players.find((p) => p.id === prop.ownerId);
+  if (!owner) return 0;
+
+  const base = node.baseToll || 350;
+  const lvMult = prop.level === 3 ? 2.5 : prop.level === 2 ? 1.65 : 1.0;
+  const defenderBonus = node.type === 'gym' ? 1 + prop.defenderUids.length * 0.14 : 1.0;
+  const marketBonus = prop.specialization === 'market' ? 1.35 : 1.0;
+  const mistyBonus = owner.trainerId === 'misty' && node.type === 'gym' ? 1.2 : 1.0;
+  const freshRamp = state.round <= prop.acquiredRound ? 0.7 : 1.0;
+
+  const rawToll = Math.round(base * lvMult * defenderBonus * marketBonus * mistyBonus * freshRamp);
+  const cap = Math.max(250, Math.round(payer.money * 0.3));
+  return Math.min(rawToll, cap);
+}
+
+export function calculateTurnEconomy(
+  state: GameState,
+  player: PlayerState,
+): { taxIncome: number; upkeepCost: number; netDelta: number; energyRegen: number } {
+  let taxIncome = 0;
+  let gymCount = 0;
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId === player.id) {
+      const node = NODE_BY_ID[prop.nodeId];
+      const baseTax = node.baseTax || 180;
+      const lvMult = prop.level === 3 ? 2.3 : prop.level === 2 ? 1.55 : 1;
+      const marketMult = prop.specialization === 'market' ? 1.45 : 1;
+      taxIncome += Math.round(baseTax * lvMult * marketMult);
+      if (node.type === 'gym') gymCount += 1;
+    }
+  }
+  // Anti-snowball Rule #1: Transparent upkeep for high-tier Pokémon & big empires
+  let pokeUpkeep = 0;
+  for (const m of player.pokemon) {
+    const sp = POKEMON_BY_ID[m.speciesId];
+    let cost = getUpkeepByTier(sp.tier);
+    if (m.isStarter) cost = Math.round(cost * 0.5);
+    pokeUpkeep += cost;
+  }
+  const ownedCount = Object.values(state.properties).filter((p) => p.ownerId === player.id).length;
+  const empireUpkeep = ownedCount > 4 ? (ownedCount - 4) * 140 : 0;
+  const upkeepCost = pokeUpkeep + empireUpkeep;
+
+  // Natural passive energy regeneration per turn (more gyms = more energy flow)
+  const energyRegen = 25 + gymCount * 10;
+
+  return {
+    taxIncome,
+    upkeepCost,
+    netDelta: taxIncome - upkeepCost,
+    energyRegen,
+  };
+}
+
+export function calculatePlayerTotalScore(state: GameState, player: PlayerState): number {
+  let score = Math.floor(player.money / 200);
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId === player.id) {
+      const node = NODE_BY_ID[prop.nodeId];
+      score += (node.type === 'gym' ? 12 : 6) * prop.level;
+    }
+  }
+  for (const m of player.pokemon) {
+    const sp = POKEMON_BY_ID[m.speciesId];
+    score += sp.tier === 'SS' ? 35 : sp.tier === 'S' ? 16 : sp.tier === 'A' ? 9 : sp.tier === 'B' ? 5 : 2;
+    score += Math.floor(m.level / 3);
+  }
+  const { activeBonds } = evaluateBonds(player.pokemon);
+  score += activeBonds.length * 5;
+  score += player.mewClues * 6;
+  return score;
+}
+
+export function canUnlockFinalBoss(state: GameState, player: PlayerState): {
+  unlocked: boolean;
+  reason: string;
+} {
+  if (player.hasMew) return { unlocked: true, reason: '持有幻獸【夢幻】！' };
+  const gymCount = Object.values(state.properties).filter(
+    (p) => p.ownerId === player.id && NODE_BY_ID[p.nodeId].type === 'gym',
+  ).length;
+  if (gymCount >= 4) return { unlocked: true, reason: `已制霸 ${gymCount} 座道館！` };
+  const highLvCount = player.pokemon.filter((m) => m.level >= 14).length;
+  const { activeBonds } = evaluateBonds(player.pokemon);
+  if (highLvCount >= 2 || activeBonds.length >= 4) {
+    return { unlocked: true, reason: '達成【極限培育大師】資格！' };
+  }
+  return {
+    unlocked: false,
+    reason: `收服夢幻、佔領 4 座道館、或培養 2 隻 Lv.14 以上寶可夢即可解鎖！`,
+  };
+}
+
+// Create the legendary Final Boss squad (intentionally brutal without Mew, ~78% win with Mew, ~40% with extreme maxed bonds!)
+export function createFinalBossSquad(): OwnedPokemon[] {
+  return [
+    createOwnedPokemon(150, 19, { friendship: 100 }), // 超夢 Lv.19
+    createOwnedPokemon(149, 18, { friendship: 100 }), // 快龍 Lv.18
+    createOwnedPokemon(145, 18, { friendship: 100 }), // 閃電鳥 Lv.18
+  ];
+}
+
+// Pick best 1..N ACCOMPANYING (non-garrisoned) Pokémon for battles — or garrison defenders for a specific Gym!
+export function pickBestTeamUids(
+  player: PlayerState,
+  count: number,
+  garrisonNodeId?: number,
+): string[] {
+  const pool =
+    garrisonNodeId !== undefined
+      ? getGarrisonPokemon(player, garrisonNodeId)
+      : getPartyPokemon(player);
+  const usable = pool.length > 0 ? pool : player.pokemon;
+  const candidates = [...usable]
+    .filter((m) => m.hp > 0)
+    .sort((a, b) => calcPokemonCP(b, player.trainerId) - calcPokemonCP(a, player.trainerId));
+  if (candidates.length === 0) {
+    return usable.slice(0, count).map((m) => m.uid);
+  }
+  return candidates.slice(0, count).map((m) => m.uid);
+}
+
+// Per-turn passive EXP + Heal + Shield Regen for Pokémon stationed in Gyms!
+export function tickGymGarrisons(
+  state: GameState,
+  player: PlayerState,
+): { evolved: { fromId: number; toId: number; monName: string }[] } {
+  const evolved: { fromId: number; toId: number; monName: string }[] = [];
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId !== player.id) continue;
+    const node = NODE_BY_ID[prop.nodeId];
+    if (node.type !== 'gym') continue;
+
+    // Hot spring regenerates Gym shield energy automatically!
+    if (prop.specialization === 'hotspring') {
+      prop.shieldEnergy = Math.min(prop.maxShieldEnergy, prop.shieldEnergy + 35);
+    }
+
+    const garrison = getGarrisonPokemon(player, prop.nodeId);
+    const expGain =
+      (prop.specialization === 'dojo' ? 85 : 35) + (prop.level - 1) * 20;
+    const healPct = prop.specialization === 'hotspring' ? 0.45 : 0.22;
+
+    for (const mon of garrison) {
+      mon.hp = Math.min(mon.maxHp, mon.hp + Math.round(mon.maxHp * healPct));
+      if (mon.level >= 25) continue;
+      mon.exp += expGain;
+      mon.friendship = Math.min(100, mon.friendship + 2);
+      while (mon.level < 25 && mon.exp >= expNeededForNextLevel(mon.level)) {
+        mon.exp -= expNeededForNextLevel(mon.level);
+        mon.level += 1;
+        const sp = POKEMON_BY_ID[mon.speciesId];
+        if (sp.evolvesTo && sp.evolvesTo.length > 0 && sp.evolveLv && mon.level >= sp.evolveLv) {
+          const nextId = sp.evolvesTo[Math.floor(Math.random() * sp.evolvesTo.length)];
+          const fromId = mon.speciesId;
+          mon.speciesId = nextId;
+          evolved.push({ fromId, toId: nextId, monName: POKEMON_BY_ID[nextId].name });
+        }
+        const newMax = calcMaxHp(mon.speciesId, mon.level);
+        mon.maxHp = newMax;
+        mon.hp = Math.min(newMax, mon.hp + 15);
+      }
+    }
+  }
+  return { evolved };
+}
+
+// Single hit damage helper for Battle Stage
+export function computeAttackDamage(
+  attacker: OwnedPokemon,
+  defender: OwnedPokemon,
+  atkTrainerId: TrainerId | 'boss',
+  defTrainerId: TrainerId | 'boss',
+  atkBondBonus: number,
+  defBondBonus: number,
+  isUltimate: boolean,
+): { dmg: number; superEffective: boolean; crit: boolean } {
+  const asp = POKEMON_BY_ID[attacker.speciesId];
+  const dsp = POKEMON_BY_ID[defender.speciesId];
+  const aStats = calcStats(attacker, atkTrainerId === 'boss' ? undefined : atkTrainerId);
+  const dStats = calcStats(defender, defTrainerId === 'boss' ? undefined : defTrainerId);
+
+  let se = isSuperEffective(asp.type, dsp.type);
+  // Mew always strikes weakness!
+  if (asp.id === 151) se = true;
+
+  const isWeakToDef = isSuperEffective(dsp.type, asp.type);
+  const ashReversal = atkTrainerId === 'ash' && isWeakToDef ? 1.25 : 1;
+  const brockDef = defTrainerId === 'brock' ? 1.2 : 1;
+  const beltSe = se && attacker.equippedItem === 'expertBelt' ? 1.2 : 1;
+
+  const crit = Math.random() < (aStats.spd >= 100 ? 0.16 : 0.1);
+  const base = aStats.atk * 0.44 * (100 / (100 + dStats.def * brockDef * (1 + defBondBonus)));
+  const mult =
+    (1 + atkBondBonus) *
+    (se ? 1.45 : 1) *
+    beltSe *
+    ashReversal *
+    (isUltimate ? 1.75 : 1) *
+    (crit ? 1.3 : 1) *
+    (0.92 + Math.random() * 0.16);
+
+  return {
+    dmg: Math.max(8, Math.round(base * mult)),
+    superEffective: se,
+    crit,
+  };
+}

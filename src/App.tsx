@@ -1,0 +1,2023 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BattleModal } from './components/BattleModal';
+import { Dice3D } from './components/Dice3D';
+import { EventModal } from './components/EventModal';
+import { AnimatedMoney, CoinBurstEvent, FxOverlay } from './components/FxOverlay';
+import {
+  BondIcon,
+  CoinIcon,
+  CrownIcon,
+  DiceIcon,
+  EnergyIcon,
+  GymIcon,
+  PokeBallIcon,
+} from './components/GameIcons';
+import { PropertyModal } from './components/PropertyModal';
+import { RichmanBoard } from './components/RichmanBoard';
+import { DraftCeremony, SetupScreen } from './components/SetupScreen';
+import { ShopModal } from './components/ShopModal';
+import { TeamDrawer } from './components/TeamDrawer';
+import { TradeModal } from './components/TradeModal';
+import { VictoryModal } from './components/VictoryModal';
+import { WildCatchModal } from './components/WildCatchModal';
+import { EVENT_CARDS } from './data/events';
+import { KANTO_NODES, NODE_BY_ID } from './data/mapKanto';
+import { getPokemonArt, POKEMON_BY_ID } from './data/pokemon';
+import { TRAINER_BY_ID } from './data/trainers';
+import { sfx } from './engine/audio';
+import {
+  calcPokemonCP,
+  calculatePlayerTotalScore,
+  calculatePropertyToll,
+  calculateTurnEconomy,
+  canUnlockFinalBoss,
+  createFinalBossSquad,
+  createNewGame,
+  createOwnedPokemon,
+  getGarrisonPokemon,
+  getPartyPokemon,
+  getPrevNodeId,
+  getUnownedBaseCount,
+  grantTeamExp,
+  pickBestTeamUids,
+  pickWildBaseSpecies,
+  rollDiceValue,
+  tickGymGarrisons,
+} from './engine/gameLogic';
+import {
+  BattleMode,
+  DiceKind,
+  EventCard,
+  GameConfig,
+  GameState,
+  GymSpec,
+  ItemDef,
+  OwnedPokemon,
+  PlayerState,
+  PropertyState,
+} from './types/game';
+
+const SAVE_KEY = 'pokemon_monopoly_kanto_v3';
+
+function cloneState(s: GameState): GameState {
+  return JSON.parse(JSON.stringify(s));
+}
+
+function findUnoccupiedBackNode(
+  players: PlayerState[],
+  fromNodeId: number,
+  movingPlayerId: string,
+): number {
+  let candidate = getPrevNodeId(fromNodeId);
+  for (let i = 0; i < 12; i++) {
+    const occupied = players.some(
+      (p) => !p.bankrupt && p.id !== movingPlayerId && p.nodeId === candidate,
+    );
+    if (!occupied) return candidate;
+    candidate = getPrevNodeId(candidate);
+  }
+  return candidate;
+}
+
+function applyGymGarrison(
+  player: PlayerState,
+  prop: PropertyState,
+  defenderUids: string[],
+) {
+  const node = NODE_BY_ID[prop.nodeId];
+  if (!node || node.type !== 'gym') {
+    prop.defenderUids = [];
+    return;
+  }
+  // Release previous assignments for this gym first
+  for (const m of player.pokemon) {
+    if (m.assignedNodeId === prop.nodeId) m.assignedNodeId = undefined;
+  }
+  // Filter valid non-garrisoned Pokémon, max 5, and ALWAYS keep >=1 accompanying trainer
+  const freeMons = player.pokemon.filter((m) => m.assignedNodeId === undefined);
+  const maxCanAssign = Math.min(5, Math.max(0, freeMons.length - 1));
+  const chosen: string[] = [];
+  for (const uid of defenderUids) {
+    if (chosen.length >= maxCanAssign) break;
+    const mon = freeMons.find((m) => m.uid === uid);
+    if (mon && !chosen.includes(uid)) {
+      mon.assignedNodeId = prop.nodeId;
+      chosen.push(uid);
+    }
+  }
+  prop.defenderUids = chosen;
+}
+
+function clearGymGarrisonForOwner(owner: PlayerState | undefined, nodeId: number) {
+  if (!owner) return;
+  for (const m of owner.pokemon) {
+    if (m.assignedNodeId === nodeId) m.assignedNodeId = undefined;
+  }
+}
+
+export default function App() {
+  const [state, setState] = useState<GameState | null>(null);
+  const [draftReveals, setDraftReveals] = useState<
+    { playerId: string; speciesId: number; isStarter: boolean }[]
+  >([]);
+  const [hasSaved, setHasSaved] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem(SAVE_KEY));
+    } catch {
+      return false;
+    }
+  });
+
+  const [drawerTab, setDrawerTab] = useState<'team' | 'bonds' | 'pokedex' | 'quest' | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [coinBursts, setCoinBursts] = useState<CoinBurstEvent[]>([]);
+  const [confettiKey, setConfettiKey] = useState(0);
+  const [movingAnim, setMovingAnim] = useState<{
+    playerId: string;
+    fromNodeId: number;
+    toNodeId: number;
+    progress: number;
+  } | null>(null);
+
+  const moveTimerRef = useRef<number | null>(null);
+  const aiTimerRef = useRef<number | null>(null);
+  const burstIdRef = useRef(1);
+
+  const triggerCoins = useCallback(
+    (amount: number, fromIdx?: number, toIdx?: number, label?: string) => {
+      const id = burstIdRef.current++;
+      setCoinBursts((prev) => [...prev, { id, amount, fromIdx, toIdx, label }]);
+      if (amount < 0) sfx.playMoneyLose();
+      else sfx.playRegister();
+      window.setTimeout(() => {
+        setCoinBursts((prev) => prev.filter((b) => b.id !== id));
+      }, 1150);
+    },
+    [],
+  );
+
+  const triggerConfetti = useCallback(() => {
+    setConfettiKey((k) => k + 1);
+  }, []);
+
+  // Unlock WebAudio on first user gesture & run Map BGM during gameplay!
+  useEffect(() => {
+    const unlock = () => sfx.unlockAudio();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  useEffect(() => {
+    if (state?.phase === 'playing') {
+      if (state.modal?.type !== 'battle') sfx.setBgm('map');
+    } else {
+      sfx.setBgm('off');
+    }
+  }, [state?.phase, state?.modal?.type]);
+
+  const flashBanner = useCallback((msg: string) => {
+    setBannerMsg(msg);
+    window.setTimeout(() => {
+      setBannerMsg((cur) => (cur === msg ? null : cur));
+    }, 2800);
+  }, []);
+
+  // Auto-save whenever state settles on ready
+  useEffect(() => {
+    if (state && state.phase === 'playing' && state.turnPhase === 'ready' && !state.modal) {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        setHasSaved(true);
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }, [state]);
+
+  const handleStartNewGame = (config: GameConfig) => {
+    const { state: init, draftReveals: reveals } = createNewGame(config);
+    setDraftReveals(reveals);
+    setState(init);
+  };
+
+  const handleResumeSaved = () => {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as GameState;
+      if (parsed && parsed.players?.length === 4) {
+        parsed.modal = null;
+        parsed.turnPhase = 'ready';
+        setState(parsed);
+      }
+    } catch {
+      localStorage.removeItem(SAVE_KEY);
+      setHasSaved(false);
+    }
+  };
+
+  const pickNextEventCard = (usedIds: string[]): EventCard => {
+    const avail = EVENT_CARDS.filter((c) => !usedIds.includes(c.id));
+    const pool = avail.length > 0 ? avail : EVENT_CARDS;
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+
+  // Finish current player's turn and advance to next player (handles round limit, League Review, bankruptcy, turn upkeep!)
+  const advanceTurn = useCallback(
+    (baseState: GameState, extraRollOverride = false) => {
+      const next = cloneState(baseState);
+      next.modal = null;
+      next.diceValue = null;
+      next.stepsRemaining = 0;
+
+      const curPlayer = next.players[next.turnIndex];
+
+      // Check bankruptcy win condition
+      const alivePlayers = next.players.filter((p) => !p.bankrupt);
+      if (alivePlayers.length === 1) {
+        next.phase = 'finished';
+        next.modal = { type: 'victory', winnerId: alivePlayers[0].id, reason: 'bankruptcy' };
+        setState(next);
+        return;
+      }
+
+      // Free extra roll from tailwind event!
+      if ((extraRollOverride || curPlayer.freeRollNext) && !curPlayer.bankrupt) {
+        curPlayer.freeRollNext = false;
+        next.turnPhase = 'ready';
+        flashBanner(`🌬️ ${curPlayer.name} 獲得順風再擲一次！`);
+        setState(next);
+        return;
+      }
+
+      // Move turn pointer to next non-bankrupt player
+      let nextIdx = next.turnIndex;
+      let wrappedRound = false;
+      for (let i = 0; i < 4; i++) {
+        nextIdx = (nextIdx + 1) % 4;
+        if (nextIdx === 0) wrappedRound = true;
+        if (!next.players[nextIdx].bankrupt) break;
+      }
+
+      if (wrappedRound) {
+        next.round += 1;
+        // Round limit victory check!
+        if (next.config.maxRounds > 0 && next.round > next.config.maxRounds) {
+          next.round = next.config.maxRounds;
+          const ranked = [...next.players].sort(
+            (a, b) => calculatePlayerTotalScore(next, b) - calculatePlayerTotalScore(next, a),
+          );
+          next.phase = 'finished';
+          next.modal = { type: 'victory', winnerId: ranked[0].id, reason: 'rounds' };
+          setState(next);
+          return;
+        }
+
+        // Every 5 rounds: Reverse-rank League Review comeback bonus!
+        if (next.round > 1 && (next.round - 1) % 5 === 0) {
+          const sorted = [...next.players]
+            .filter((p) => !p.bankrupt)
+            .map((p) => ({ playerId: p.id, score: calculatePlayerTotalScore(next, p) }))
+            .sort((a, b) => b.score - a.score);
+          const bonuses = [500, 900, 1300, 1800];
+          const rankings = sorted.map((item, rankIdx) => {
+            const bonus = bonuses[Math.min(rankIdx, bonuses.length - 1)];
+            const pl = next.players.find((p) => p.id === item.playerId)!;
+            pl.money += bonus;
+            pl.energy = Math.min(pl.maxEnergy, pl.energy + (rankIdx >= 2 ? 100 : 40));
+            return { ...item, bonus };
+          });
+          next.turnIndex = nextIdx;
+          next.turnPhase = 'resolving';
+          next.modal = { type: 'leagueReview', round: next.round - 1, rankings };
+          sfx.playFanfare();
+          setState(next);
+          return;
+        }
+      }
+
+      next.turnIndex = nextIdx;
+      const incoming = next.players[nextIdx];
+
+      // Start-of-turn Economy settlement (Tax - Upkeep + Passive Energy Regen + Cooldown)
+      const econ = calculateTurnEconomy(next, incoming);
+      incoming.money += econ.netDelta;
+      incoming.energy = Math.min(incoming.maxEnergy, incoming.energy + econ.energyRegen);
+      if (incoming.activeCooldownLeft > 0) incoming.activeCooldownLeft -= 1;
+
+      // Passive Gym Garrison training & healing (EXP + Auto-Evolution + Heal + Hotspring Shield)!
+      const { evolved: garrisonEvolved } = tickGymGarrisons(next, incoming);
+
+      // Gentle heal for accompanying party
+      for (const m of getPartyPokemon(incoming)) {
+        m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.12));
+      }
+
+      // Bankruptcy check if deeply negative
+      if (incoming.money < -1500) {
+        incoming.bankrupt = true;
+        Object.values(next.properties).forEach((pr) => {
+          if (pr.ownerId === incoming.id) {
+            clearGymGarrisonForOwner(incoming, pr.nodeId);
+            pr.ownerId = null;
+            pr.defenderUids = [];
+            pr.shieldEnergy = 0;
+            pr.specialization = undefined;
+          }
+        });
+        next.logs.unshift(`💥 ${incoming.name} 破產退場！所有道館回歸無主狀態！`);
+        advanceTurn(next);
+        return;
+      }
+
+      if (garrisonEvolved.length > 0) {
+        flashBanner(`✨ 道館駐守的【${garrisonEvolved[0].monName}】修煉進化了！`);
+      }
+
+      // Snorlax skip turn!
+      if (incoming.skipTurn) {
+        incoming.skipTurn = false;
+        next.logs.unshift(`😴 ${incoming.name} 陪卡比獸睡午覺，本回合休息一次！`);
+        flashBanner(`😴 ${incoming.name} 本回合休息一次！`);
+        next.turnPhase = 'ready';
+        setState(next);
+        window.setTimeout(() => {
+          setState((cur) => {
+            if (!cur) return cur;
+            advanceTurn(cur);
+            return cur;
+          });
+        }, 1200);
+        return;
+      }
+
+      const humanCount = next.players.filter((p) => p.isHuman && !p.bankrupt).length;
+      if (humanCount > 1 && incoming.isHuman) {
+        next.turnPhase = 'resolving';
+        next.modal = { type: 'passTurn', nextPlayerId: incoming.id };
+      } else {
+        next.turnPhase = 'ready';
+      }
+
+      setState(next);
+    },
+    [flashBanner],
+  );
+
+  // Resolve landing on a tile after all steps are completed
+  const resolveLanding = useCallback(
+    (s: GameState, nodeId: number) => {
+      const next = cloneState(s);
+      const player = next.players[next.turnIndex];
+      const node = NODE_BY_ID[nodeId];
+      next.turnPhase = 'resolving';
+
+      // === PRIORITY 1: SAME-TILE FORCED 1v1 CLASH! (Players NEVER share a tile!) ===
+      const rival = next.players.find(
+        (p) => !p.bankrupt && p.id !== player.id && p.nodeId === nodeId,
+      );
+      if (rival) {
+        if (player.isHuman) {
+          sfx.playAlarm();
+          next.modal = { type: 'clashIntro', opponentId: rival.id, nodeId };
+          setState(next);
+          return;
+        } else {
+          // AI vs Rival 1v1 Clash -> Loser pays 20% cash + knocked back 1 tile!
+          const pMon = getPartyPokemon(player)[0] || player.pokemon[0];
+          const rMon = getPartyPokemon(rival)[0] || rival.pokemon[0];
+          const pCp = pMon ? calcPokemonCP(pMon, player.trainerId) : 200;
+          const rCp = rMon ? calcPokemonCP(rMon, rival.trainerId) : 200;
+          const pWins = Math.random() < pCp / Math.max(1, pCp + rCp);
+          const winner = pWins ? player : rival;
+          const loser = pWins ? rival : player;
+          const winnerIdx = next.players.findIndex((p) => p.id === winner.id);
+          const loserIdx = next.players.findIndex((p) => p.id === loser.id);
+          const fine = Math.max(100, Math.round(loser.money * 0.2));
+          loser.money -= fine;
+          winner.money += fine;
+          loser.nodeId = findUnoccupiedBackNode(next.players, nodeId, loser.id);
+          triggerCoins(-fine, loserIdx, winnerIdx, `⚔️ -₽${fine}`);
+          flashBanner(`⚔️ 狹路相逢！${winner.name} 擊退 ${loser.name} 搶走 ₽${fine}！`);
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 1050);
+          return;
+        }
+      }
+
+      // Auto-resolve for AI or open rich visual modal for Humans
+      if (!player.isHuman) {
+        // AI Landing Logic (fast, readable, character-flavored!)
+        if (node.type === 'gym' || node.type === 'town') {
+          const prop = next.properties[nodeId];
+          if (!prop.ownerId) {
+            const price = node.basePrice || 1200;
+            if (player.money >= price + 600) {
+              player.money -= price;
+              prop.ownerId = player.id;
+              prop.acquiredRound = next.round;
+              prop.shieldEnergy = prop.maxShieldEnergy;
+              if (node.type === 'gym') {
+                const party = getPartyPokemon(player);
+                if (party.length > 1) {
+                  applyGymGarrison(player, prop, [party[party.length - 1].uid]);
+                } else {
+                  prop.defenderUids = [];
+                }
+              } else {
+                prop.defenderUids = [];
+              }
+              next.logs.unshift(`🚩 ${player.name} 佔領了【${node.name}】！`);
+              flashBanner(`🚩 ${player.name} 佔領了【${node.name}】！`);
+              sfx.playConstruction();
+              triggerCoins(-price, next.turnIndex);
+            }
+          } else if (prop.ownerId === player.id) {
+            const upPrice = prop.level === 1 ? Math.round((node.basePrice || 1200) * 0.9) : 2200;
+            if (prop.level < 3 && player.money >= upPrice + 1000) {
+              player.money -= upPrice;
+              prop.level = (prop.level + 1) as 2 | 3;
+              prop.maxShieldEnergy += 90;
+              prop.shieldEnergy = prop.maxShieldEnergy;
+              if (node.type === 'gym' && !prop.specialization) {
+                const specs: GymSpec[] = ['dojo', 'hotspring', 'market'];
+                prop.specialization = specs[Math.floor(Math.random() * specs.length)];
+              }
+              next.logs.unshift(`⬆️ ${player.name} 將【${node.name}】升級到 Lv.${prop.level}！`);
+              flashBanner(`⬆️ ${player.name} 升級了【${node.name}】！`);
+              sfx.playConstruction();
+              triggerCoins(-upPrice, next.turnIndex);
+            }
+          } else {
+            // Enemy property -> City pays toll directly; Gym can battle!
+            const toll = calculatePropertyToll(next, nodeId, player);
+            const ownerIdx = next.players.findIndex((p) => p.id === prop.ownerId);
+            const owner = next.players[ownerIdx];
+            const wantFight =
+              node.type === 'gym' &&
+              (TRAINER_BY_ID[player.trainerId].aiStyle === 'aggressive' || player.energy >= 110) &&
+              Math.random() < 0.45;
+            if (wantFight && player.energy >= 60) {
+              player.energy -= 60;
+              const win = Math.random() < 0.52;
+              if (win) {
+                grantTeamExp(player, 110);
+                player.battleWins += 1;
+                next.logs.unshift(`⚔️ ${player.name} 挑戰【${node.name}】獲勝免過路費！`);
+                flashBanner(`⚔️ ${player.name} 打贏了 ${owner.name} 的道館戰！`);
+              } else {
+                const fine = Math.round(toll * 1.4);
+                player.money -= fine;
+                owner.money += fine;
+                triggerCoins(-fine, next.turnIndex, ownerIdx);
+                next.logs.unshift(`💥 ${player.name} 挑戰【${node.name}】落敗，付給 ${owner.name} ₽${fine}！`);
+                flashBanner(`💥 ${player.name} 挑戰落敗，付過路費 ₽${fine}！`);
+              }
+            } else {
+              player.money -= toll;
+              owner.money += toll;
+              triggerCoins(-toll, next.turnIndex, ownerIdx);
+              next.logs.unshift(`💰 ${player.name} 付給 ${owner.name} 過路費 ₽${toll}。`);
+              flashBanner(`💰 ${player.name} 付了過路費 ₽${toll}`);
+            }
+          }
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 950);
+          return;
+        }
+
+        if (node.type === 'wild' || node.type === 'safari') {
+          const spId = pickWildBaseSpecies(next.ownedFamilies, node.habitat, false);
+          if (!spId) {
+            grantTeamExp(player, 240);
+            next.logs.unshift(`🏋️ ${player.name} 在【${node.name}】進行特訓，全隊大幅升級！`);
+            flashBanner(`🏋️ ${player.name} 完成全隊特訓！`);
+          } else if (player.inventory.pokeBall > 0 && Math.random() < 0.52) {
+            player.inventory.pokeBall -= 1;
+            const sp = POKEMON_BY_ID[spId];
+            next.ownedFamilies[sp.familyId] = player.id;
+            player.pokemon.push(createOwnedPokemon(spId, 4 + Math.floor(next.round / 4), { round: next.round }));
+            next.logs.unshift(`🔴 ${player.name} 在${node.name}收服了全場唯一的【${sp.name}】！`);
+            flashBanner(`🔴 ${player.name} 收服了【${sp.name}】！`);
+          } else {
+            next.logs.unshift(`🌿 ${player.name} 探索了${node.name}。`);
+          }
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 900);
+          return;
+        }
+
+        if (node.type === 'center' || node.type === 'start') {
+          player.pokemon.forEach((m) => (m.hp = m.maxHp));
+          player.energy = player.maxEnergy;
+          flashBanner(`💖 ${player.name} 在${node.name}補滿體力與能量！`);
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 800);
+          return;
+        }
+
+        if (node.type === 'mart') {
+          if (player.money >= 900) {
+            player.money -= 500;
+            player.inventory.greatBall += 1;
+            player.inventory.pokeBall += 2;
+            flashBanner(`🛒 ${player.name} 在友好商店補給了精靈球！`);
+          }
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 800);
+          return;
+        }
+
+        if (node.type === 'shrine') {
+          if (!player.hasMew && !next.ownedFamilies[151]) {
+            player.mewClues = Math.min(3, player.mewClues + 1);
+            if (player.mewClues >= 3 && Math.random() < 0.55) {
+              player.hasMew = true;
+              next.ownedFamilies[151] = player.id;
+              player.pokemon.push(createOwnedPokemon(151, 14, { friendship: 90, round: next.round }));
+              next.logs.unshift(`✨ 驚報！${player.name} 在遺跡神殿收服了傳說幻獸【夢幻】！！`);
+              flashBanner(`✨ ${player.name} 收服了幻獸【夢幻】！！`);
+            } else {
+              flashBanner(`✨ ${player.name} 在夢幻神殿找到線索 (${player.mewClues}/3)！`);
+            }
+          }
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 950);
+          return;
+        }
+
+        if (node.type === 'fortune') {
+          const card = pickNextEventCard(next.usedEventIds);
+          next.usedEventIds = [...next.usedEventIds.slice(-14), card.id];
+          const eff = card.effect({
+            money: player.money,
+            energy: player.energy,
+            hasPokemon: player.pokemon.length > 0,
+            isRocket: player.trainerId === 'rocket',
+          });
+          if (eff.moneyDelta) player.money += eff.moneyDelta;
+          if (eff.energyDelta) player.energy = Math.min(player.maxEnergy, player.energy + eff.energyDelta);
+          if (player.trainerId === 'sabrina') player.energy = Math.min(player.maxEnergy, player.energy + 40);
+          if (eff.expAll) grantTeamExp(player, eff.expAll);
+          if (eff.healAll) player.pokemon.forEach((m) => (m.hp = m.maxHp));
+          if (eff.mewClue && !player.hasMew) player.mewClues = Math.min(3, player.mewClues + 1);
+          if (eff.skipTurn) player.skipTurn = true;
+          if (eff.extraRoll) player.freeRollNext = true;
+          if (eff.teleportNodeId !== undefined) player.nodeId = eff.teleportNodeId;
+          next.logs.unshift(`🎲 ${player.name} 觸發命運【${card.title}】：${eff.summary}`);
+          flashBanner(`🎲 ${player.name}：${card.title}`);
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 1050);
+          return;
+        }
+
+        if (node.type === 'league') {
+          player.money += 1000;
+          const bossCheck = canUnlockFinalBoss(next, player);
+          if (bossCheck.unlocked && (player.hasMew || next.round >= 14)) {
+            const winChance = player.hasMew ? 0.72 : 0.35;
+            if (Math.random() < winChance) {
+              next.phase = 'finished';
+              next.modal = { type: 'victory', winnerId: player.id, reason: 'boss' };
+              setState(next);
+              return;
+            } else {
+              flashBanner(`👑 ${player.name} 挑戰終極魔王惜敗！`);
+            }
+          } else {
+            flashBanner(`👑 ${player.name} 抵達石英高原獲得聯盟加碼 ₽1,000！`);
+          }
+          setState(next);
+          window.setTimeout(() => advanceTurn(next), 950);
+          return;
+        }
+
+        // Trade center or fallback for AI
+        flashBanner(`🔄 ${player.name} 路過【${node.name}】`);
+        setState(next);
+        window.setTimeout(() => advanceTurn(next), 750);
+        return;
+      }
+
+      // ===== HUMAN PLAYER RICH INTERACTIVE SCENES! =====
+      if (node.type === 'gym' || node.type === 'town') {
+        const prop = next.properties[nodeId];
+        if (node.type === 'town' && prop?.ownerId && prop.ownerId !== player.id) {
+          // Enemy City -> Direct Toll Payment (No Battle Option!)
+          const toll = calculatePropertyToll(next, nodeId, player);
+          next.modal = { type: 'townToll', nodeId, ownerId: prop.ownerId, toll };
+        } else {
+          next.modal = { type: 'property', nodeId };
+        }
+      } else if (node.type === 'wild' || node.type === 'safari') {
+        const allowLeg = node.type === 'safari' || node.habitat === 'power' || node.habitat === 'volcano';
+        const spId = pickWildBaseSpecies(next.ownedFamilies, node.habitat, allowLeg);
+        const allCaught = getUnownedBaseCount(next.ownedFamilies) === 0 && !spId;
+        next.modal = { type: 'wild', nodeId, speciesId: spId, isTraining: allCaught || !spId };
+      } else if (node.type === 'mart') {
+        next.modal = { type: 'shop', nodeId };
+      } else if (node.type === 'trade') {
+        next.modal = { type: 'trade', nodeId };
+      } else if (node.type === 'fortune') {
+        const card = pickNextEventCard(next.usedEventIds);
+        next.usedEventIds = [...next.usedEventIds.slice(-14), card.id];
+        next.modal = { type: 'event', nodeId, card };
+      } else if (node.type === 'shrine') {
+        next.modal = { type: 'mewShrine', nodeId };
+      } else if (node.type === 'league') {
+        next.modal = { type: 'bossGate', nodeId };
+      } else if (node.type === 'center' || node.type === 'start') {
+        const fee = node.type === 'start' || player.trainerId === 'brock' ? 0 : 300;
+        if (player.money >= fee) player.money -= fee;
+        player.pokemon.forEach((m) => {
+          m.hp = m.maxHp;
+          m.friendship = Math.min(100, m.friendship + 5);
+        });
+        player.energy = player.maxEnergy;
+        sfx.playFanfare();
+        flashBanner(
+          fee === 0
+            ? `💖 ${node.name}免費補滿全隊體力與 ⚡能量！`
+            : `💖 寶可夢中心（₽300）：全隊回復滿血 ＋ ⚡能量全滿！`,
+        );
+        setState(next);
+        window.setTimeout(() => advanceTurn(next), 1200);
+        return;
+      }
+
+      setState(next);
+    },
+    [advanceTurn, flashBanner, triggerCoins],
+  );
+
+  // Step-by-step animated walker (handles forks & passing Indigo Plateau salary!)
+  const walkStep = useCallback(
+    (curState: GameState, fromId: number, toId: number, remainingAfter: number) => {
+      const player = curState.players[curState.turnIndex];
+      sfx.playStep();
+      const start = performance.now();
+      const duration = player.isHuman ? 260 : 190;
+
+      const tick = (now: number) => {
+        const p = Math.min(1, (now - start) / duration);
+        setMovingAnim({ playerId: player.id, fromNodeId: fromId, toNodeId: toId, progress: p });
+        if (p < 1) {
+          moveTimerRef.current = requestAnimationFrame(tick);
+        } else {
+          setMovingAnim(null);
+          const next = cloneState(curState);
+          const pl = next.players[next.turnIndex];
+          pl.nodeId = toId;
+          next.stepsRemaining = remainingAfter;
+
+          // Passing Indigo Plateau (#26) ALWAYS pays salary + auto-sells specialties!
+          if (toId === 26) {
+            let bonus = 2000;
+            let specProfit = 0;
+            for (const [specId, qty] of Object.entries(pl.inventory.specialties)) {
+              if (qty > 0) {
+                const origin = KANTO_NODES.find((n) => n.specialty?.id === specId);
+                if (origin?.specialty) {
+                  specProfit += Math.round(origin.specialty.buyPrice * origin.specialty.sellMultiplier) * qty;
+                }
+                pl.inventory.specialties[specId] = 0;
+              }
+            }
+            pl.money += bonus + specProfit;
+            pl.energy = Math.min(pl.maxEnergy, pl.energy + 60);
+            triggerCoins(bonus + specProfit, next.turnIndex);
+            flashBanner(
+              specProfit > 0
+                ? `👑 經過石英高原！領俸祿 ₽2,000 ＋ 特產大賣 ₽${specProfit}！`
+                : `👑 經過石英高原！領取聯盟俸祿 +₽2,000 ＋ 60⚡！`,
+            );
+          }
+
+          if (remainingAfter <= 0) {
+            resolveLanding(next, toId);
+            return;
+          }
+
+          const node = NODE_BY_ID[toId];
+          if (node.next.length > 1) {
+            // Strategic Fork!
+            if (pl.isHuman) {
+              next.modal = { type: 'fork', nodeId: toId, options: node.next, stepsLeft: remainingAfter };
+              setState(next);
+              return;
+            } else {
+              // AI picks fork smartly
+              const choice = node.next[Math.floor(Math.random() * node.next.length)];
+              setState(next);
+              walkStep(next, toId, choice, remainingAfter - 1);
+              return;
+            }
+          }
+
+          setState(next);
+          walkStep(next, toId, node.next[0], remainingAfter - 1);
+        }
+      };
+
+      moveTimerRef.current = requestAnimationFrame(tick);
+    },
+    [flashBanner, resolveLanding, triggerCoins],
+  );
+
+  // Trigger 3D Dice Roll
+  const handleRollDice = useCallback(() => {
+    if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal) return;
+    const next = cloneState(state);
+    const pl = next.players[next.turnIndex];
+    let kind: DiceKind = next.selectedDice;
+
+    if (kind === 'great') {
+      if (pl.inventory.greatDice > 0) pl.inventory.greatDice -= 1;
+      else kind = 'poke';
+    } else if (kind === 'ultra') {
+      if (pl.inventory.ultraDice > 0) pl.inventory.ultraDice -= 1;
+      else kind = 'poke';
+    }
+
+    const rolled = rollDiceValue(kind);
+    next.selectedDice = kind;
+    next.diceValue = rolled;
+    next.stepsRemaining = rolled;
+    next.turnPhase = 'rolling';
+    sfx.playDiceRoll();
+    setState(next);
+  }, [state]);
+
+  const handleDiceAnimationDone = useCallback(() => {
+    if (!state || state.turnPhase !== 'rolling' || !state.diceValue) return;
+    const rolledSteps = state.diceValue;
+    const next = cloneState(state);
+    next.turnPhase = 'moving';
+    next.selectedDice = 'poke';
+    const pl = next.players[next.turnIndex];
+    const curNode = NODE_BY_ID[pl.nodeId];
+
+    if (curNode.next.length > 1 && pl.isHuman) {
+      next.modal = {
+        type: 'fork',
+        nodeId: curNode.id,
+        options: curNode.next,
+        stepsLeft: rolledSteps,
+      };
+      setState(next);
+      return;
+    }
+
+    const firstTarget = curNode.next[Math.floor(Math.random() * curNode.next.length)];
+    setState(next);
+    walkStep(next, curNode.id, firstTarget, rolledSteps - 1);
+  }, [state, walkStep]);
+
+  // AI auto-trigger roll on AI turn!
+  useEffect(() => {
+    if (!state || state.phase !== 'playing' || state.turnPhase !== 'ready' || state.modal) return;
+    const cur = state.players[state.turnIndex];
+    if (cur && !cur.isHuman) {
+      aiTimerRef.current = window.setTimeout(() => {
+        handleRollDice();
+      }, 650);
+      return () => {
+        if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
+      };
+    }
+  }, [state, handleRollDice]);
+
+  // Cleanup animation frames on unmount
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current) cancelAnimationFrame(moveTimerRef.current);
+      if (aiTimerRef.current) clearTimeout(aiTimerRef.current);
+    };
+  }, []);
+
+  // Helper to show evolution celebration if team EXP triggered an evolution!
+  const applyExpAndAdvance = (next: GameState, player: PlayerState, exp: number, extraRoll = false) => {
+    const { evolved } = grantTeamExp(player, exp);
+    if (evolved.length > 0 && player.isHuman) {
+      const ev = evolved[0];
+      sfx.playFanfare();
+      sfx.playCry(ev.toId);
+      next.modal = {
+        type: 'evolution',
+        playerId: player.id,
+        fromId: ev.fromId,
+        toId: ev.toId,
+        monName: ev.monName,
+      };
+      setState(next);
+    } else {
+      advanceTurn(next, extraRoll);
+    }
+  };
+
+  // Use Trainer Active Skill!
+  const handleUseActiveSkill = () => {
+    if (!state || state.turnPhase !== 'ready' || state.modal) return;
+    const next = cloneState(state);
+    const pl = next.players[next.turnIndex];
+    const def = TRAINER_BY_ID[pl.trainerId];
+    if (pl.activeCooldownLeft > 0) return;
+
+    pl.activeCooldownLeft = def.activeCooldown;
+    sfx.playFanfare();
+
+    switch (pl.trainerId) {
+      case 'ash':
+        pl.pokemon.forEach((m) => (m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.3))));
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
+        flashBanner('⚡ 小智發動【就決定是你了！】全隊回血＋80⚡！');
+        break;
+      case 'red': {
+        const { evolved } = grantTeamExp(pl, 200);
+        flashBanner('🔥 赤紅發動【白銀山特訓】全隊 +200 經驗值！');
+        if (evolved.length > 0) {
+          next.modal = { type: 'evolution', playerId: pl.id, ...evolved[0] };
+        }
+        break;
+      }
+      case 'misty':
+        pl.money += 1000;
+        Object.values(next.properties).forEach((pr) => {
+          if (pr.ownerId === pl.id) pr.shieldEnergy = pr.maxShieldEnergy;
+        });
+        flashBanner('💧 小霞發動【水柱沖擊】獲得 ₽1,000＋自家護盾全滿！');
+        break;
+      case 'rocket':
+        if (Math.random() < 0.5) {
+          pl.inventory.substituteDoll += 1;
+          flashBanner('🚀 火箭隊偷到了 1 個【替身娃娃】！');
+        } else {
+          pl.inventory.greatBall += 2;
+          flashBanner('🚀 火箭隊偷到了【超級球 ×2】！');
+        }
+        break;
+      case 'cynthia':
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 100);
+        pl.winStreak += 1;
+        flashBanner('🐉 竹蘭發動【龍星覺醒】獲得 +100⚡能量！');
+        break;
+      case 'brock':
+        pl.money += 600;
+        Object.values(next.properties).forEach((pr) => {
+          if (pr.ownerId === pl.id) pr.shieldEnergy = pr.maxShieldEnergy;
+        });
+        flashBanner('🪨 小剛發動【岩石壁壘】全據點護盾補滿 ＋ ₽600！');
+        break;
+      case 'sabrina':
+        pl.inventory.ultraDice += 1;
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 60);
+        flashBanner('🔮 娜姿發動【瞬間移動】獲得高級球骰 ×1 ＋ 60⚡！');
+        break;
+      case 'lance':
+        pl.energy = Math.min(pl.maxEnergy, pl.energy + 120);
+        flashBanner('🐉 阿渡發動【破壞光線】獲得 +120⚡能量！');
+        break;
+    }
+
+    setState(next);
+  };
+
+  // Setup & Draft Phases
+  if (!state || state.phase === 'setup') {
+    return (
+      <SetupScreen
+        hasSavedGame={hasSaved}
+        onStartGame={handleStartNewGame}
+        onResumeSaved={handleResumeSaved}
+      />
+    );
+  }
+
+  if (state.phase === 'draft') {
+    return (
+      <DraftCeremony
+        state={state}
+        reveals={draftReveals}
+        onDone={() =>
+          setState((s) => (s ? { ...s, phase: 'playing', turnPhase: 'ready' } : s))
+        }
+      />
+    );
+  }
+
+  const activePlayer = state.players[state.turnIndex];
+  const activeNode = NODE_BY_ID[activePlayer.nodeId];
+  const activeTrainerDef = TRAINER_BY_ID[activePlayer.trainerId];
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      {/* Mobile Portrait Rotate Prompt */}
+      <div className="portrait-warning fixed inset-0 z-[100] flex-col items-center justify-center bg-emerald-950/95 p-8 text-center text-white">
+        <div className="text-6xl mb-4 animate-bounce">📱🔄</div>
+        <h2 className="text-2xl font-black text-amber-300">請將手機轉為橫屏遊玩！</h2>
+        <p className="mt-2 text-sm text-emerald-100">
+          橫屏能完整瀏覽關都 2.5D 微縮世界地圖與熱血戰鬥舞台喔！
+        </p>
+      </div>
+
+      {/* FULL-SCREEN RICHMAN-4 ILLUSTRATED KANTO BOARD */}
+      <RichmanBoard
+        state={state}
+        movingAnim={movingAnim}
+        onChooseFork={(targetNodeId) => {
+          if (state.modal?.type !== 'fork') return;
+          const steps = state.modal.stepsLeft;
+          const from = state.modal.nodeId;
+          const next = cloneState(state);
+          next.modal = null;
+          setState(next);
+          walkStep(next, from, targetNodeId, steps - 1);
+        }}
+      />
+
+      {/* FLYING GOLD COINS + CONFETTI VFX OVERLAY */}
+      <FxOverlay bursts={coinBursts} confettiKey={confettiKey} />
+
+      {/* 3D TUMBLING DICE RIGHT OVER THE BOARD */}
+      <Dice3D
+        value={state.diceValue || 1}
+        kind={state.selectedDice}
+        rolling={state.turnPhase === 'rolling'}
+        onComplete={handleDiceAnimationDone}
+      />
+
+      {/* ENLARGED KID-FRIENDLY SWITCH CORNER HUD (~1.35× scale!) */}
+      <div className="pointer-events-none fixed left-0 right-0 top-0 z-20 flex items-start justify-between p-4">
+        {/* Top-Left: Warm-Ivory Turn Pill */}
+        <div className="pointer-events-auto flex flex-col gap-2">
+          <div className="flex items-center gap-3 rounded-full border-4 border-white bg-amber-50/95 px-5 py-2 shadow-xl">
+            <PokeBallIcon className="w-8 h-8" />
+            <span className="text-lg font-black text-slate-900">
+              Turn {state.round}
+              {state.config.maxRounds > 0 ? `/${state.config.maxRounds}` : ''}
+            </span>
+            <span className="text-amber-400 text-lg">•</span>
+            <span className="text-lg font-black text-amber-800">{activeNode.name.split('・')[0]}</span>
+          </div>
+
+          {bannerMsg && (
+            <div className="animate-pop-banner w-fit rounded-full border-4 border-white bg-amber-500/95 px-5 py-1.5 text-lg font-black text-white shadow-2xl">
+              <span className="n-stroke-sm">{bannerMsg}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: Animated Cash Register + Energy + Enlarged Circular Menu Buttons */}
+        <div className="pointer-events-auto flex items-center gap-2.5">
+          <div className="flex items-center gap-4 rounded-full border-4 border-white bg-amber-50/95 px-5 py-2 shadow-xl">
+            <span className="flex items-center gap-1.5 text-lg font-black text-slate-900">
+              <CoinIcon className="w-7 h-7" />
+              <AnimatedMoney value={activePlayer.money} />
+            </span>
+            <span className="flex items-center gap-1 text-lg font-black text-amber-600">
+              <EnergyIcon className="w-6 h-6" />
+              {activePlayer.energy}
+            </span>
+          </div>
+
+          {[
+            { id: 'team', icon: <PokeBallIcon className="w-7 h-7" />, title: '隊伍' },
+            { id: 'bonds', icon: <BondIcon className="w-7 h-7" />, title: '羈絆' },
+            { id: 'pokedex', icon: <GymIcon className="w-7 h-7" />, title: '圖鑑' },
+            { id: 'quest', icon: <CrownIcon className="w-7 h-7" />, title: '夢幻任務' },
+          ].map((btn) => (
+            <button
+              key={btn.id}
+              onClick={() => {
+                sfx.playClick();
+                setDrawerTab(btn.id as typeof drawerTab);
+              }}
+              title={btn.title}
+              className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-amber-50/95 shadow-xl transition hover:scale-108 cursor-pointer"
+            >
+              {btn.icon}
+            </button>
+          ))}
+
+          <button
+            onClick={() => {
+              const nextMuted = !state.muted;
+              sfx.setMuted(nextMuted);
+              setState((s) => (s ? { ...s, muted: nextMuted } : s));
+            }}
+            className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-amber-50/95 text-xl shadow-xl cursor-pointer"
+            title="音效與音樂"
+          >
+            {state.muted ? '🔇' : '🔊'}
+          </button>
+          <button
+            onClick={() => setState((s) => (s ? { ...s, phase: 'setup' } : s))}
+            className="flex h-12 w-12 items-center justify-center rounded-full border-4 border-white bg-amber-50/95 text-lg font-black text-slate-800 shadow-xl cursor-pointer"
+            title="選單"
+          >
+            ☰
+          </button>
+        </div>
+      </div>
+
+      {/* FORK CHOICE FLOATING PROMPT */}
+      {state.modal?.type === 'fork' && (
+        <div className="n-plaque fixed bottom-28 left-1/2 z-30 -translate-x-1/2 flex items-center gap-4 rounded-3xl px-6 py-4">
+          {state.modal.options.map((optId) => {
+            const target = NODE_BY_ID[optId];
+            return (
+              <button
+                key={optId}
+                onClick={() => {
+                  const steps = state.modal?.type === 'fork' ? state.modal.stepsLeft : 1;
+                  const from = state.modal?.type === 'fork' ? state.modal.nodeId : activePlayer.nodeId;
+                  const next = cloneState(state);
+                  next.modal = null;
+                  setState(next);
+                  walkStep(next, from, optId, steps - 1);
+                }}
+                className="n-btn rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 px-7 py-3 text-xl font-black text-white cursor-pointer"
+              >
+                <span className="n-stroke-sm">{target.name.split('・')[0]} ▸</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* BOTTOM-LEFT: Enlarged 4 Trainer Badges + Animated Cash Pills! */}
+      <div className="pointer-events-none fixed bottom-4 left-4 right-36 z-20 flex items-end justify-between gap-2">
+        <div className="pointer-events-auto flex items-center gap-3">
+          {state.players.map((pl, idx) => {
+            const isTurn = idx === state.turnIndex;
+            const ownedCount = Object.values(state.properties).filter(
+              (pr) => pr.ownerId === pl.id,
+            ).length;
+            return (
+              <button
+                key={pl.id}
+                onClick={() => {
+                  if (pl.id === activePlayer.id) setDrawerTab('team');
+                }}
+                className={`flex shrink-0 items-center gap-2.5 rounded-full border-4 bg-amber-50/95 pr-5 pl-1.5 py-1.5 shadow-xl transition-all cursor-pointer ${
+                  isTurn
+                    ? 'scale-105 ring-4 ring-amber-300'
+                    : pl.bankrupt
+                      ? 'opacity-40 grayscale'
+                      : 'opacity-90'
+                }`}
+                style={{ borderColor: pl.color }}
+              >
+                <img
+                  src={TRAINER_BY_ID[pl.trainerId].portrait}
+                  alt={pl.name}
+                  className="h-12 w-12 shrink-0 rounded-full object-cover border-3 bg-white"
+                  style={{ borderColor: pl.color }}
+                />
+                <div className="text-left leading-tight whitespace-nowrap">
+                  <div className="text-base font-black text-slate-900">
+                    <AnimatedMoney value={pl.money} />
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-black text-slate-700">
+                    <span style={{ color: pl.color }}>
+                      {pl.trainerId === 'rocket' ? '火箭隊' : pl.name}
+                    </span>
+                    <span>★{ownedCount}</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bottom-Right Enlarged ROLL Pill + Skill & Dice Picker */}
+        <div className="pointer-events-auto flex flex-col items-end gap-2">
+          {activePlayer.isHuman && state.turnPhase === 'ready' && !state.modal && (
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <button
+                disabled={activePlayer.activeCooldownLeft > 0}
+                onClick={handleUseActiveSkill}
+                title={activeTrainerDef.activeDesc}
+                className="shrink-0 whitespace-nowrap rounded-full border-3 border-white bg-purple-600/95 px-4 py-1.5 text-sm font-black text-white shadow-lg cursor-pointer disabled:opacity-40"
+              >
+                {activeTrainerDef.activeName}
+                {activePlayer.activeCooldownLeft > 0 ? ` (${activePlayer.activeCooldownLeft})` : ''}
+              </button>
+              <div className="flex shrink-0 items-center gap-1 rounded-full border-3 border-white bg-slate-900/85 p-1">
+                {(
+                  [
+                    { k: 'poke', label: '1-6', cnt: '∞' },
+                    { k: 'great', label: '1-9', cnt: activePlayer.inventory.greatDice },
+                    { k: 'ultra', label: '1-12', cnt: activePlayer.inventory.ultraDice },
+                  ] as const
+                ).map((d) => (
+                  <button
+                    key={d.k}
+                    disabled={d.k !== 'poke' && d.cnt === 0}
+                    onClick={() => setState((s) => (s ? { ...s, selectedDice: d.k } : s))}
+                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-black cursor-pointer disabled:opacity-30 ${
+                      state.selectedDice === d.k ? 'bg-amber-400 text-slate-950' : 'text-white/90'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            disabled={!activePlayer.isHuman || state.turnPhase !== 'ready' || Boolean(state.modal)}
+            onClick={handleRollDice}
+            className="n-roll-hex flex items-center gap-3 rounded-full px-9 py-3.5 text-white disabled:opacity-45 cursor-pointer"
+          >
+            <DiceIcon className="w-9 h-9 drop-shadow" />
+            <span className="n-stroke text-2xl font-black tracking-wider">ROLL</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ===== INTERACTIVE MODALS ===== */}
+
+      {/* 1. Property Modal (Gym / Town) */}
+      {state.modal?.type === 'property' && (
+        <PropertyModal
+          state={state}
+          player={activePlayer}
+          nodeId={state.modal.nodeId}
+          justCaptured={state.modal.justCaptured}
+          onBuyProperty={(defenderUids) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const node = NODE_BY_ID[nodeId];
+            const prop = next.properties[nodeId];
+            const price = node.basePrice || 1200;
+            if (pl.money < price) return;
+            pl.money -= price;
+            prop.ownerId = pl.id;
+            prop.acquiredRound = next.round;
+            prop.shieldEnergy = prop.maxShieldEnergy;
+            applyGymGarrison(pl, prop, defenderUids);
+            sfx.playConstruction();
+            triggerCoins(-price, next.turnIndex);
+            triggerConfetti();
+            flashBanner(`🚩 成功佔領【${node.name}】！`);
+            applyExpAndAdvance(next, pl, 90);
+          }}
+          onUpdateGarrison={(defenderUids) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const prop = next.properties[nodeId];
+            applyGymGarrison(pl, prop, defenderUids);
+            setState(next);
+          }}
+          onUpgradeProperty={(spec?: GymSpec) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const node = NODE_BY_ID[nodeId];
+            const prop = next.properties[nodeId];
+            const upPrice =
+              prop.level === 1
+                ? Math.round((node.basePrice || 1200) * 0.9)
+                : Math.round((node.basePrice || 1200) * 1.45);
+            if (pl.money < upPrice || prop.level >= 3) return;
+            pl.money -= upPrice;
+            prop.level = (prop.level + 1) as 2 | 3;
+            prop.maxShieldEnergy += 90;
+            prop.shieldEnergy = prop.maxShieldEnergy;
+            if (node.type === 'gym' && spec) prop.specialization = spec;
+            sfx.playConstruction();
+            triggerCoins(-upPrice, next.turnIndex);
+            triggerConfetti();
+            flashBanner(`🏗️ 【${node.name}】擴建升級至 Lv.${prop.level}！`);
+            setState(next);
+          }}
+          onRechargeShield={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const prop = next.properties[nodeId];
+            if (pl.energy < 40) return;
+            pl.energy -= 40;
+            prop.shieldEnergy = Math.min(prop.maxShieldEnergy, prop.shieldEnergy + 80);
+            sfx.playCheer();
+            setState(next);
+          }}
+          onBuySpecialty={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const spec = NODE_BY_ID[nodeId].specialty;
+            if (!spec || pl.money < spec.buyPrice) return;
+            pl.money -= spec.buyPrice;
+            pl.inventory.specialties[spec.id] = (pl.inventory.specialties[spec.id] || 0) + 1;
+            triggerCoins(-spec.buyPrice, next.turnIndex);
+            flashBanner(`📦 進貨了【${spec.name}】，帶去石英高原高價賣出！`);
+            setState(next);
+          }}
+          onPayToll={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const prop = next.properties[nodeId];
+            const ownerIdx = next.players.findIndex((p) => p.id === prop.ownerId);
+            const owner = next.players[ownerIdx];
+            const toll = calculatePropertyToll(next, nodeId, pl);
+            pl.money -= toll;
+            owner.money += toll;
+            pl.reputation += 1;
+            triggerCoins(-toll, next.turnIndex, ownerIdx);
+            flashBanner(`💰 支付過路費 ₽${toll} 給 ${owner.name}`);
+            advanceTurn(next);
+          }}
+          onUseSmokeBall={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.smokeBall <= 0) return;
+            pl.inventory.smokeBall -= 1;
+            sfx.playClick();
+            flashBanner('💨 丟出煙霧彈！免付過路費溜之大吉！');
+            advanceTurn(next);
+          }}
+          onStartBattle={(mode: BattleMode, teamUids: string[], energyCost: number) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const nodeId = state.modal?.type === 'property' ? state.modal.nodeId : pl.nodeId;
+            const prop = next.properties[nodeId];
+            const owner = next.players.find((p) => p.id === prop.ownerId)!;
+            const toll = calculatePropertyToll(next, nodeId, pl);
+            pl.energy = Math.max(0, pl.energy - energyCost);
+
+            const defCount = mode === 'duel' ? 1 : 3;
+            const garrison = getGarrisonPokemon(owner, nodeId);
+            const defUids =
+              garrison.length > 0
+                ? pickBestTeamUids(owner, defCount, nodeId)
+                : pickBestTeamUids(owner, defCount);
+            const defMons: OwnedPokemon[] = defUids
+              .map((u) => owner.pokemon.find((m) => m.uid === u))
+              .filter((m): m is OwnedPokemon => Boolean(m));
+
+            next.modal = {
+              type: 'battle',
+              context: {
+                mode,
+                attackerId: pl.id,
+                defenderId: owner.id,
+                nodeId,
+                tollAtStake: toll,
+                energyCost,
+                gymShieldBefore: mode === 'siege' ? prop.shieldEnergy : 0,
+                attackerTeamUids: teamUids,
+                defenderPokemon: defMons,
+              },
+            };
+            setState(next);
+          }}
+          onClose={() => advanceTurn(state)}
+        />
+      )}
+
+      {/* 1B. Enemy City Direct Toll Modal (No Battle Choice — Pay Directly!) */}
+      {state.modal?.type === 'townToll' && (() => {
+        const { nodeId, ownerId, toll } = state.modal;
+        const node = NODE_BY_ID[nodeId];
+        const ownerIdx = state.players.findIndex((p) => p.id === ownerId);
+        const owner = state.players[ownerIdx];
+        const prop = state.properties[nodeId];
+        const lvImg =
+          prop?.level === 3
+            ? './assets/buildings/dept.png'
+            : prop?.level === 2
+              ? './assets/buildings/inn.png'
+              : './assets/buildings/house.png';
+        return (
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+            <div className="n-plaque animate-pop-banner w-full max-w-md overflow-hidden rounded-3xl text-center">
+              <div
+                className="px-6 py-4 text-white border-b-4 border-slate-900"
+                style={{ background: `linear-gradient(125deg, ${owner.color}, #1e293b)` }}
+              >
+                <div className="n-stroke text-3xl font-black">{node.name}</div>
+                <div className="mt-1 text-base font-black text-amber-200">
+                  {owner.name} 的城鎮 {'★'.repeat(prop?.level || 1)}
+                </div>
+              </div>
+              <div className="p-6 flex flex-col items-center gap-4">
+                <img src={lvImg} alt="" className="h-32 w-32 object-contain drop-shadow-xl animate-bob" />
+                <div className="flex items-center gap-2 rounded-full border-3 border-rose-500 bg-rose-50 px-6 py-2 text-3xl font-black text-rose-700">
+                  <CoinIcon className="w-9 h-9" />
+                  <span>-₽{toll.toLocaleString()}</span>
+                </div>
+                <button
+                  onClick={() => {
+                    const next = cloneState(state);
+                    const pl = next.players[next.turnIndex];
+                    const own = next.players[ownerIdx];
+                    pl.money -= toll;
+                    own.money += toll;
+                    triggerCoins(-toll, next.turnIndex, ownerIdx);
+                    flashBanner(`💰 付給 ${own.name} 城鎮過路費 ₽${toll}！`);
+                    advanceTurn(next);
+                  }}
+                  className="n-btn w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3.5 text-2xl font-black text-white cursor-pointer"
+                >
+                  <span className="n-stroke-sm">💸 支付過路費</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 1C. Same-Tile Forced 1v1 Clash Intro Modal! */}
+      {state.modal?.type === 'clashIntro' && (() => {
+        const { opponentId, nodeId } = state.modal;
+        const opp = state.players.find((p) => p.id === opponentId)!;
+        const myUid = pickBestTeamUids(activePlayer, 1)[0];
+        const oppUid = pickBestTeamUids(opp, 1)[0];
+        const myMon = activePlayer.pokemon.find((m) => m.uid === myUid) || activePlayer.pokemon[0];
+        const oppMon = opp.pokemon.find((m) => m.uid === oppUid) || opp.pokemon[0];
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+            <div className="n-plaque animate-pop-banner w-full max-w-xl overflow-hidden rounded-3xl text-center">
+              <div className="bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 px-6 py-4 text-white border-b-4 border-slate-900">
+                <div className="n-stroke text-3xl font-black">⚔️ 狹路相逢！1v1 單挑！</div>
+                <div className="mt-1 text-sm font-black text-amber-100">敗者付出現金 20% 並退後一格！</div>
+              </div>
+              <div className="p-6 flex items-center justify-around gap-4">
+                <div className="flex flex-col items-center">
+                  <img
+                    src={TRAINER_BY_ID[activePlayer.trainerId].portrait}
+                    alt=""
+                    className="h-20 w-20 rounded-full border-4 object-cover shadow-lg"
+                    style={{ borderColor: activePlayer.color }}
+                  />
+                  <div className="mt-1 text-lg font-black text-slate-900">{activePlayer.name}</div>
+                  {myMon && (
+                    <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-emerald-400 bg-emerald-50 px-4 py-2">
+                      <img src={getPokemonArt(myMon.speciesId)} alt="" className="h-20 w-20 object-contain" />
+                      <span className="text-sm font-black text-slate-900">
+                        {POKEMON_BY_ID[myMon.speciesId].name}
+                      </span>
+                      <span className="text-xs font-black text-emerald-700">
+                        CP {calcPokemonCP(myMon, activePlayer.trainerId)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="n-stroke text-5xl font-black text-amber-500">VS</div>
+
+                <div className="flex flex-col items-center">
+                  <img
+                    src={TRAINER_BY_ID[opp.trainerId].portrait}
+                    alt=""
+                    className="h-20 w-20 rounded-full border-4 object-cover shadow-lg"
+                    style={{ borderColor: opp.color }}
+                  />
+                  <div className="mt-1 text-lg font-black text-slate-900">{opp.name}</div>
+                  {oppMon && (
+                    <div className="mt-2 flex flex-col items-center rounded-2xl border-3 border-rose-400 bg-rose-50 px-4 py-2">
+                      <img src={getPokemonArt(oppMon.speciesId)} alt="" className="h-20 w-20 object-contain -scale-x-100" />
+                      <span className="text-sm font-black text-slate-900">
+                        {POKEMON_BY_ID[oppMon.speciesId].name}
+                      </span>
+                      <span className="text-xs font-black text-rose-700">
+                        CP {calcPokemonCP(oppMon, opp.trainerId)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="px-6 pb-6">
+                <button
+                  onClick={() => {
+                    const next = cloneState(state);
+                    next.modal = {
+                      type: 'battle',
+                      context: {
+                        mode: 'clash',
+                        attackerId: activePlayer.id,
+                        defenderId: opp.id,
+                        nodeId,
+                        tollAtStake: 0,
+                        energyCost: 0,
+                        attackerTeamUids: myMon ? [myMon.uid] : [],
+                        defenderPokemon: oppMon ? [oppMon] : [],
+                      },
+                    };
+                    setState(next);
+                  }}
+                  className="n-btn w-full rounded-2xl bg-gradient-to-b from-rose-500 to-red-700 py-4 text-2xl font-black text-white cursor-pointer"
+                >
+                  <span className="n-stroke-sm">⚔️ 開始單挑！</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 2. Wild Catch / Training Modal */}
+      {state.modal?.type === 'wild' && (
+        <WildCatchModal
+          player={activePlayer}
+          speciesId={state.modal.speciesId}
+          isTraining={state.modal.isTraining}
+          isMew={state.modal.isMew}
+          nodeName={NODE_BY_ID[state.modal.nodeId].name}
+          onCaught={(spId, ball, berry) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            pl.inventory[ball] = Math.max(0, pl.inventory[ball] - 1);
+            if (berry) pl.inventory[berry] = Math.max(0, pl.inventory[berry] - 1);
+            const sp = POKEMON_BY_ID[spId];
+            next.ownedFamilies[sp.familyId] = pl.id;
+            const lv = sp.id === 151 ? 15 : 4 + Math.floor(next.round / 4);
+            pl.pokemon.push(
+              createOwnedPokemon(spId, lv, {
+                friendship: sp.id === 151 ? 90 : 45,
+                round: next.round,
+              }),
+            );
+            if (sp.id === 151) {
+              pl.hasMew = true;
+              pl.bossUnlocked = true;
+            }
+            triggerConfetti();
+            flashBanner(`🎉 成功收服了【${sp.name}】！`);
+            applyExpAndAdvance(next, pl, 110);
+          }}
+          onTrainingComplete={(expGain) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            flashBanner(`🏋️ 特訓大成功！全隊獲得 +${expGain} 經驗值！`);
+            applyExpAndAdvance(next, pl, expGain);
+          }}
+          onFinish={(used) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            for (const [k, cnt] of Object.entries(used)) {
+              const key = k as keyof typeof pl.inventory;
+              if (typeof pl.inventory[key] === 'number' && cnt) {
+                (pl.inventory[key] as number) = Math.max(0, (pl.inventory[key] as number) - cnt);
+              }
+            }
+            advanceTurn(next);
+          }}
+        />
+      )}
+
+      {/* 3. Poké Mart Shop Modal */}
+      {state.modal?.type === 'shop' && (
+        <ShopModal
+          player={activePlayer}
+          nodeName={NODE_BY_ID[state.modal.nodeId].name}
+          onBuy={(item: ItemDef) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.money < item.price) return;
+            pl.money -= item.price;
+            if (item.category === 'equipment') {
+              pl.inventory.equipment[item.id] = (pl.inventory.equipment[item.id] || 0) + 1;
+            } else {
+              const k = item.id as keyof typeof pl.inventory;
+              if (typeof pl.inventory[k] === 'number') {
+                (pl.inventory[k] as number) += 1;
+              }
+            }
+            triggerCoins(-item.price, next.turnIndex);
+            setState(next);
+          }}
+          onClose={() => advanceTurn(state)}
+        />
+      )}
+
+      {/* 4. Link Trade Center Modal */}
+      {state.modal?.type === 'trade' && (
+        <TradeModal
+          current={activePlayer}
+          others={state.players.filter((p) => p.id !== activePlayer.id)}
+          onFairSwap={(myUid, tgtPid, tgtUid) => {
+            const next = cloneState(state);
+            const me = next.players[next.turnIndex];
+            const tgt = next.players.find((p) => p.id === tgtPid)!;
+            const myIdx = me.pokemon.findIndex((m) => m.uid === myUid);
+            const tgtIdx = tgt.pokemon.findIndex((m) => m.uid === tgtUid);
+            if (myIdx < 0 || tgtIdx < 0) return;
+            const [myMon] = me.pokemon.splice(myIdx, 1);
+            const [tgtMon] = tgt.pokemon.splice(tgtIdx, 1);
+            myMon.friendship = 55;
+            tgtMon.friendship = 55;
+            me.pokemon.push(tgtMon);
+            tgt.pokemon.push(myMon);
+            next.ownedFamilies[myMon.familyId] = tgt.id;
+            next.ownedFamilies[tgtMon.familyId] = me.id;
+            flashBanner(
+              `🔄 連線交換成功！獲得【${POKEMON_BY_ID[tgtMon.speciesId].name}】！`,
+            );
+            advanceTurn(next);
+          }}
+          onDollHeist={(tgtPid, tgtUid) => {
+            const next = cloneState(state);
+            const me = next.players[next.turnIndex];
+            const tgt = next.players.find((p) => p.id === tgtPid)!;
+            const idx = tgt.pokemon.findIndex((m) => m.uid === tgtUid);
+            if (idx < 0 || me.inventory.substituteDoll <= 0) {
+              return { success: false, message: '沒有替身娃娃或目標不存在！' };
+            }
+            me.inventory.substituteDoll -= 1;
+            const mon = tgt.pokemon[idx];
+            const baseRate = mon.friendship < 30 ? 0.65 : mon.friendship < 45 ? 0.48 : 0.35;
+            const rocketBonus = me.trainerId === 'rocket' ? 0.15 : 0;
+            const success = Math.random() < baseRate + rocketBonus;
+            if (success) {
+              tgt.pokemon.splice(idx, 1);
+              mon.friendship = 40;
+              me.pokemon.push(mon);
+              next.ownedFamilies[mon.familyId] = me.id;
+              flashBanner(`🧸 替身娃娃偷換大成功！搶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`);
+              setState(next);
+              window.setTimeout(() => advanceTurn(next), 1400);
+              return {
+                success: true,
+                message: `🎉 偷換成功！把替身娃娃塞給 ${tgt.name}，帶走了【${POKEMON_BY_ID[mon.speciesId].name}】！`,
+              };
+            } else {
+              mon.friendship = Math.min(100, mon.friendship + 15);
+              setState(next);
+              return {
+                success: false,
+                message: `🚨 警報響起！${POKEMON_BY_ID[mon.speciesId].name}識破了替身娃娃！娃娃被沒收且對手警覺提升！`,
+              };
+            }
+          }}
+          onClose={() => advanceTurn(state)}
+        />
+      )}
+
+      {/* 5. Monopoly Destiny Event Modal */}
+      {state.modal?.type === 'event' && (
+        <EventModal
+          card={state.modal.card}
+          player={activePlayer}
+          onResolve={(choiceOutcome) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const card = state.modal?.type === 'event' ? state.modal.card : null;
+            if (!card) return;
+
+            if (pl.trainerId === 'sabrina') {
+              pl.energy = Math.min(pl.maxEnergy, pl.energy + 40);
+            }
+
+            if (choiceOutcome === 'safe') {
+              if (card.id === 'magikarp_salesman') {
+                pl.inventory.pokeBall += 2;
+                flashBanner('🎁 穩健收下精靈球 ×2！');
+                advanceTurn(next);
+                return;
+              }
+              flashBanner('🍬 和平離開，全隊獲得 90 經驗！');
+              applyExpAndAdvance(next, pl, 90);
+              return;
+            }
+            if (choiceOutcome === 'risk') {
+              if (Math.random() < 0.6) {
+                pl.money += 1500;
+                pl.energy = Math.min(pl.maxEnergy, pl.energy + 100);
+                triggerCoins(1500, next.turnIndex);
+                triggerConfetti();
+                sfx.playFanfare();
+                flashBanner('🎉 大贏特贏！獲得 ₽1,500 ＋ 100⚡！');
+              } else {
+                pl.money -= 550;
+                triggerCoins(-550, next.turnIndex);
+                flashBanner('💦 運氣差了一點，損失 ₽550！');
+              }
+              advanceTurn(next);
+              return;
+            }
+
+            const eff = card.effect({
+              money: pl.money,
+              energy: pl.energy,
+              hasPokemon: pl.pokemon.length > 0,
+              isRocket: pl.trainerId === 'rocket',
+            });
+            if (eff.moneyDelta) {
+              pl.money += eff.moneyDelta;
+              triggerCoins(eff.moneyDelta, next.turnIndex);
+            }
+            if (eff.energyDelta) pl.energy = Math.min(pl.maxEnergy, pl.energy + eff.energyDelta);
+            if (eff.healAll) pl.pokemon.forEach((m) => (m.hp = m.maxHp));
+            if (eff.grantItem && eff.grantCount) {
+              (pl.inventory[eff.grantItem] as number) += eff.grantCount;
+            }
+            if (eff.mewClue && !pl.hasMew) {
+              pl.mewClues = Math.min(3, pl.mewClues + 1);
+            }
+            if (eff.teleportNodeId !== undefined) {
+              pl.nodeId = eff.teleportNodeId;
+            }
+            if (eff.skipTurn) pl.skipTurn = true;
+            if (eff.extraRoll) pl.freeRollNext = true;
+
+            flashBanner(`${card.emoji} ${eff.summary}`);
+            if (eff.expAll) {
+              applyExpAndAdvance(next, pl, eff.expAll, Boolean(eff.extraRoll));
+            } else {
+              advanceTurn(next, Boolean(eff.extraRoll));
+            }
+          }}
+        />
+      )}
+
+      {/* 6. Mew Shrine Modal */}
+      {state.modal?.type === 'mewShrine' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
+            <div className="bg-gradient-to-r from-pink-500 to-purple-600 p-4 text-white border-b-4 border-slate-900">
+              <div className="n-stroke text-2xl font-black">夢幻遺跡神殿</div>
+            </div>
+            <div className="p-5 flex flex-col items-center">
+              <img src="./assets/buildings/shrine.png" alt="" className="h-32 w-32 object-contain" />
+              {state.ownedFamilies[151] ? (
+                <button
+                  onClick={() => {
+                    const next = cloneState(state);
+                    const pl = next.players[next.turnIndex];
+                    pl.energy = pl.maxEnergy;
+                    applyExpAndAdvance(next, pl, 160);
+                  }}
+                  className="n-btn mt-4 w-full rounded-2xl bg-purple-600 py-3 text-base font-black text-white cursor-pointer"
+                >
+                  ⚡ 能量全滿 ＋ EXP 160
+                </button>
+              ) : activePlayer.mewClues >= 2 ? (
+                <button
+                  onClick={() => {
+                    const next = cloneState(state);
+                    const pl = next.players[next.turnIndex];
+                    pl.mewClues = 3;
+                    next.modal = {
+                      type: 'wild',
+                      nodeId: 37,
+                      speciesId: 151,
+                      isTraining: false,
+                      isMew: true,
+                    };
+                    setState(next);
+                  }}
+                  className="n-btn mt-4 w-full rounded-2xl bg-gradient-to-r from-pink-500 to-amber-500 py-3.5 text-lg font-black text-white cursor-pointer"
+                >
+                  <span className="n-stroke-sm">✨ 喚出夢幻！</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    const next = cloneState(state);
+                    const pl = next.players[next.turnIndex];
+                    pl.mewClues = Math.min(3, pl.mewClues + 1);
+                    pl.energy = Math.min(pl.maxEnergy, pl.energy + 80);
+                    sfx.playFanfare();
+                    flashBanner(`✨ 夢幻線索 ${pl.mewClues}/3`);
+                    advanceTurn(next);
+                  }}
+                  className="n-btn mt-4 w-full rounded-2xl bg-gradient-to-r from-pink-500 to-purple-600 py-3 text-base font-black text-white cursor-pointer"
+                >
+                  <span className="n-stroke-sm">獲得線索 ({activePlayer.mewClues + 1}/3) ＋ 80⚡</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. Indigo Plateau Boss Gate Modal */}
+      {state.modal?.type === 'bossGate' && (() => {
+        const check = canUnlockFinalBoss(state, activePlayer);
+        return (
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+            <div className="n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden text-center">
+              <div className="bg-gradient-to-r from-amber-500 to-red-600 p-4 text-white border-b-4 border-slate-900">
+                <div className="n-stroke text-2xl font-black">石英高原・聯盟大門</div>
+              </div>
+              <div className="p-5 flex flex-col items-center">
+                <div className="flex items-end justify-center gap-3 my-2">
+                  <img src={getPokemonArt(150)} alt="" className="h-24 w-24 object-contain" />
+                  <img src={getPokemonArt(149)} alt="" className="h-20 w-20 object-contain" />
+                  <img src={getPokemonArt(145)} alt="" className="h-20 w-20 object-contain" />
+                </div>
+                <div className="mt-3 flex gap-3 w-full">
+                  <button
+                    onClick={() => {
+                      const next = cloneState(state);
+                      next.players[next.turnIndex].money += 1000;
+                      sfx.playCoin();
+                      advanceTurn(next);
+                    }}
+                    className="n-btn flex-1 rounded-2xl bg-slate-600 py-3 text-base font-black text-white cursor-pointer"
+                  >
+                    領 ₽1,000
+                  </button>
+                  {check.unlocked && (
+                    <button
+                      onClick={() => {
+                        const next = cloneState(state);
+                        const pl = next.players[next.turnIndex];
+                        pl.money += 1000;
+                        next.modal = {
+                          type: 'battle',
+                          context: {
+                            mode: 'boss',
+                            attackerId: pl.id,
+                            defenderId: 'boss',
+                            nodeId: 26,
+                            tollAtStake: 0,
+                            energyCost: 0,
+                            attackerTeamUids: pickBestTeamUids(pl, 3),
+                            defenderPokemon: createFinalBossSquad(),
+                          },
+                        };
+                        setState(next);
+                      }}
+                      className="n-btn flex-1 rounded-2xl bg-gradient-to-b from-amber-400 to-rose-600 py-3 text-base font-black text-white cursor-pointer"
+                    >
+                      <span className="n-stroke-sm">👑 挑戰終極魔王</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 8. Auto-Chess Battle Stage Modal */}
+      {state.modal?.type === 'battle' && (() => {
+        const battleCtx = state.modal.context;
+        const atkPlayer = state.players.find((p) => p.id === battleCtx.attackerId) || activePlayer;
+        const defPlayer =
+          battleCtx.defenderId === 'boss'
+            ? null
+            : state.players.find((p) => p.id === battleCtx.defenderId) || null;
+        return (
+        <BattleModal
+          context={battleCtx}
+          attacker={atkPlayer}
+          defender={defPlayer}
+          defaultSpeed={state.config.battleSpeed}
+          onComplete={({ attackerWon, remainingShield, attackerHpMap, defenderHpMap }) => {
+            const next = cloneState(state);
+            const ctx = state.modal?.type === 'battle' ? state.modal.context : null;
+            if (!ctx) return;
+
+            const atk = next.players.find((p) => p.id === ctx.attackerId)!;
+            atk.pokemon.forEach((m) => {
+              if (attackerHpMap[m.uid] !== undefined) m.hp = attackerHpMap[m.uid];
+            });
+
+            if (ctx.mode === 'boss') {
+              if (attackerWon) {
+                next.phase = 'finished';
+                next.modal = { type: 'victory', winnerId: atk.id, reason: 'boss' };
+                setState(next);
+                return;
+              } else {
+                flashBanner('💥 終極魔王太強了！多湊羈絆或收服夢幻再來挑戰！');
+                applyExpAndAdvance(next, atk, 180);
+                return;
+              }
+            }
+
+            const defIdx = next.players.findIndex((p) => p.id === ctx.defenderId);
+            const atkIdx = next.players.findIndex((p) => p.id === ctx.attackerId);
+            const def = next.players[defIdx];
+            def.pokemon.forEach((m) => {
+              if (defenderHpMap[m.uid] !== undefined) m.hp = defenderHpMap[m.uid];
+            });
+
+            // === SAME-TILE 1v1 CLASH RESOLUTION (Loser pays 20% cash + knocked back 1 tile!) ===
+            if (ctx.mode === 'clash') {
+              const winner = attackerWon ? atk : def;
+              const loser = attackerWon ? def : atk;
+              const winnerIdx = attackerWon ? atkIdx : defIdx;
+              const loserIdx = attackerWon ? defIdx : atkIdx;
+              const fine = Math.max(100, Math.round(loser.money * 0.2));
+              loser.money -= fine;
+              winner.money += fine;
+              winner.battleWins += 1;
+              loser.nodeId = findUnoccupiedBackNode(next.players, ctx.nodeId, loser.id);
+              triggerCoins(-fine, loserIdx, winnerIdx, `💸 -₽${fine}`);
+              if (attackerWon) triggerConfetti();
+              flashBanner(`⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`);
+              applyExpAndAdvance(next, winner, 120);
+              return;
+            }
+
+            const prop = next.properties[ctx.nodeId];
+
+            if (attackerWon) {
+              atk.winStreak += 1;
+              atk.battleWins += 1;
+              def.winStreak = 0;
+              triggerConfetti();
+              if (ctx.mode === 'siege') {
+                clearGymGarrisonForOwner(def, ctx.nodeId);
+                prop.ownerId = atk.id;
+                prop.acquiredRound = next.round;
+                prop.shieldEnergy = Math.round(prop.maxShieldEnergy * 0.6);
+                prop.defenderUids = [];
+                sfx.playConstruction();
+                grantTeamExp(atk, 150);
+                flashBanner(`🏰 攻館大捷！請指派寶可夢駐守【${NODE_BY_ID[ctx.nodeId].name}】！`);
+                next.modal = { type: 'property', nodeId: ctx.nodeId, justCaptured: true };
+                setState(next);
+                return;
+              } else if (ctx.mode === 'team') {
+                atk.money += 400;
+                triggerCoins(400, atkIdx);
+                flashBanner('⚡ 3v3 羈絆團戰大勝！免付過路費再賺 ₽400！');
+              } else {
+                flashBanner('⚔️ 單挑勝利！免付過路費！');
+              }
+              applyExpAndAdvance(next, atk, 150);
+            } else {
+              atk.winStreak = 0;
+              const penalty = Math.round(ctx.tollAtStake * 1.5);
+              atk.money -= penalty;
+              def.money += penalty;
+              triggerCoins(-penalty, atkIdx, defIdx);
+              if (ctx.mode === 'siege') {
+                prop.shieldEnergy = remainingShield;
+              }
+              flashBanner(`💥 挑戰落敗！付給 ${def.name} ₽${penalty}！`);
+              applyExpAndAdvance(next, atk, 60);
+            }
+          }}
+        />
+        );
+      })()}
+
+      {/* 9. Evolution Celebration Modal */}
+      {state.modal?.type === 'evolution' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+          <div className="n-plaque animate-pop-banner w-full max-w-md rounded-3xl overflow-hidden text-center">
+            <div className="bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 p-4 text-white border-b-4 border-slate-900">
+              <div className="n-stroke text-2xl font-black">進化成功！</div>
+            </div>
+            <div className="p-6 flex flex-col items-center">
+              <div className="flex items-center gap-4">
+                <img src={getPokemonArt(state.modal.fromId)} alt="" className="h-24 w-24 opacity-55 object-contain" />
+                <span className="text-3xl font-black text-amber-500">➔</span>
+                <img src={getPokemonArt(state.modal.toId)} alt="" className="h-36 w-36 object-contain drop-shadow-2xl animate-bob" />
+              </div>
+              <div className="mt-3 text-2xl font-black text-slate-900">{state.modal.monName}</div>
+              <button
+                onClick={() => advanceTurn(state)}
+                className="n-btn mt-5 w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-lg font-black text-white cursor-pointer"
+              >
+                <span className="n-stroke-sm">確認</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 10. League Review Modal */}
+      {state.modal?.type === 'leagueReview' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="n-plaque animate-pop-banner w-full max-w-lg rounded-3xl overflow-hidden">
+            <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-4 text-center text-white border-b-4 border-slate-900">
+              <div className="n-stroke text-2xl font-black">第 {state.modal.round} 輪・聯盟評比</div>
+            </div>
+            <div className="p-5 space-y-2.5">
+              {state.modal.rankings.map((r, i) => {
+                const pl = state.players.find((p) => p.id === r.playerId)!;
+                return (
+                  <div
+                    key={r.playerId}
+                    className="flex items-center justify-between rounded-2xl border-3 bg-white px-4 py-2.5"
+                    style={{ borderColor: pl.color }}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xl font-black text-amber-600">#{i + 1}</span>
+                      <img src={TRAINER_BY_ID[pl.trainerId].portrait} alt="" className="h-10 w-10 rounded-full object-cover" />
+                      <div>
+                        <div className="text-sm font-black text-slate-900">{pl.name}</div>
+                        <div className="text-xs font-black text-slate-500">{r.score} pt</div>
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-emerald-100 px-3 py-1 text-sm font-black text-emerald-800">
+                      +₽{r.bonus}
+                    </div>
+                  </div>
+                );
+              })}
+              <button
+                onClick={() =>
+                  setState((s) => (s ? { ...s, modal: null, turnPhase: 'ready' } : s))
+                }
+                className="n-btn mt-3 w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-3 text-base font-black text-white cursor-pointer"
+              >
+                <span className="n-stroke-sm">繼續</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 11. Hotseat Pass-Turn Screen */}
+      {state.modal?.type === 'passTurn' && (() => {
+        const targetId = state.modal.nextPlayerId;
+        const nextPl = state.players.find((p) => p.id === targetId) || activePlayer;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+            <div className="n-plaque animate-pop-banner w-full max-w-sm rounded-3xl p-6 text-center">
+              <img
+                src={TRAINER_BY_ID[nextPl.trainerId].portrait}
+                alt=""
+                className="mx-auto h-28 w-28 rounded-full border-4 object-cover shadow-lg"
+                style={{ borderColor: nextPl.color }}
+              />
+              <div className="mt-3 text-3xl font-black" style={{ color: nextPl.color }}>
+                換 {nextPl.name} 的回合！
+              </div>
+              <button
+                onClick={() =>
+                  setState((s) => (s ? { ...s, modal: null, turnPhase: 'ready' } : s))
+                }
+                className="n-btn mt-5 w-full rounded-2xl bg-gradient-to-b from-emerald-400 to-teal-600 py-3.5 text-xl font-black text-white cursor-pointer"
+              >
+                <span className="n-stroke-sm">準備好了！開始行動</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 12. Victory Podium Modal */}
+      {state.modal?.type === 'victory' && (
+        <VictoryModal
+          state={state}
+          winnerId={state.modal.winnerId}
+          reason={state.modal.reason}
+          onPlayAgain={() => {
+            try {
+              localStorage.removeItem(SAVE_KEY);
+            } catch {
+              // ignore
+            }
+            setHasSaved(false);
+            setState(null);
+          }}
+        />
+      )}
+
+      {/* 13. Team / Bonds / Pokédex / Mew Quest Drawer */}
+      {drawerTab && (
+        <TeamDrawer
+          state={state}
+          player={activePlayer}
+          initialTab={drawerTab}
+          onUsePotion={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.potion <= 0) return;
+            pl.inventory.potion -= 1;
+            pl.pokemon.forEach((m) => (m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.6))));
+            sfx.playCheer();
+            flashBanner('🧪 使用全隊傷藥，大家活力滿滿！');
+            setState(next);
+          }}
+          onUseEnergyDrink={() => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            if (pl.inventory.energyDrink <= 0) return;
+            pl.inventory.energyDrink -= 1;
+            pl.energy = Math.min(pl.maxEnergy, pl.energy + 120);
+            sfx.playCheer();
+            flashBanner('⚡ 喝下能量飲料，能量 +120 ⚡！');
+            setState(next);
+          }}
+          onEquipItem={(monUid, itemId) => {
+            const next = cloneState(state);
+            const pl = next.players[next.turnIndex];
+            const mon = pl.pokemon.find((m) => m.uid === monUid);
+            if (!mon || !pl.inventory.equipment[itemId]) return;
+            pl.inventory.equipment[itemId] -= 1;
+            mon.equippedItem = itemId;
+            sfx.playCoin();
+            setState(next);
+          }}
+          onClose={() => setDrawerTab(null)}
+        />
+      )}
+    </div>
+  );
+}

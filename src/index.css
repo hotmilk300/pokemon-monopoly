@@ -1,0 +1,440 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    background: #6cc24a;
+  }
+}
+
+/* Portrait phone rotate prompt */
+.portrait-warning {
+  display: none;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .portrait-warning {
+    display: flex;
+  }
+}
+
+/* ===== Authentic Nintendo / Pokémon Switch Tactile Game UI ===== */
+.n-stroke {
+  text-shadow:
+    -1.5px -1.5px 0 #1e293b,
+    1.5px -1.5px 0 #1e293b,
+    -1.5px 1.5px 0 #1e293b,
+    1.5px 1.5px 0 #1e293b,
+    0 3px 0 rgba(15, 23, 42, 0.45);
+}
+
+.n-stroke-sm {
+  text-shadow:
+    -1px -1px 0 rgba(15, 23, 42, 0.85),
+    1px -1px 0 rgba(15, 23, 42, 0.85),
+    -1px 1px 0 rgba(15, 23, 42, 0.85),
+    1px 1px 0 rgba(15, 23, 42, 0.85);
+}
+
+.n-hud-pill {
+  background: linear-gradient(180deg, rgba(19, 44, 72, 0.92) 0%, rgba(12, 28, 48, 0.94) 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+
+.n-plaque {
+  background: linear-gradient(180deg, #fffdf5 0%, #f5ebd4 100%);
+  border: 4px solid #3b2818;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 3px #f8d882,
+    inset 0 4px 0 3px rgba(255, 255, 255, 0.85);
+}
+
+.n-btn {
+  position: relative;
+  border: 3px solid #1e293b;
+  transition: transform 0.1s ease, filter 0.1s ease, box-shadow 0.1s ease;
+  box-shadow:
+    0 5px 0 #1e293b,
+    inset 0 3px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+.n-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow:
+    0 7px 0 #1e293b,
+    inset 0 3px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+.n-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 #1e293b,
+    inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+.n-btn:disabled {
+  opacity: 0.45;
+  filter: grayscale(0.45);
+  cursor: not-allowed;
+}
+
+.n-roll-hex {
+  background: linear-gradient(180deg, #fff176 0%, #ffb300 58%, #f57c00 100%);
+  border: 4px solid #ffffff;
+  box-shadow:
+    0 7px 0 #b45309,
+    0 12px 24px rgba(0, 0, 0, 0.4),
+    inset 0 4px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.n-roll-hex:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.03);
+  filter: brightness(1.05);
+}
+.n-roll-hex:active:not(:disabled) {
+  transform: translateY(3px) scale(0.98);
+  box-shadow: 0 2px 0 #b45309, 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* Skewed anime battle HUD bars */
+.n-skew {
+  transform: skewX(-12deg);
+}
+.n-unskew {
+  transform: skewX(12deg);
+}
+
+/* 3D Dice Cube */
+.dice-scene {
+  perspective: 900px;
+}
+
+.dice-cube {
+  width: 96px;
+  height: 96px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.72s cubic-bezier(0.2, 0.85, 0.28, 1.05);
+}
+
+.dice-face {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 18px;
+  border: 4px solid #e2e8f0;
+  background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%);
+  box-shadow: inset 0 0 14px rgba(15, 23, 42, 0.12);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 13px;
+  gap: 4px;
+  backface-visibility: hidden;
+}
+.dice-face.great {
+  background: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #3b82f6;
+}
+.dice-face.ultra {
+  background: linear-gradient(145deg, #fefce8 0%, #fef08a 100%);
+  border-color: #eab308;
+}
+
+.dice-pip {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #1e293b;
+  place-self: center;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+.dice-pip.red {
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 35% 35%, #ff6b6b, #dc2626);
+  border: 2px solid #991b1b;
+}
+
+@keyframes diceThrowIn {
+  0% {
+    transform: translate(220px, -160px) scale(0.45);
+    opacity: 0;
+  }
+  42% {
+    transform: translate(24px, -55px) scale(1.16);
+    opacity: 1;
+  }
+  72% {
+    transform: translate(-6px, 10px) scale(0.95);
+  }
+  88% {
+    transform: translate(0px, -12px) scale(1.04);
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 1;
+  }
+}
+.animate-dice-throw {
+  animation: diceThrowIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes impactRing {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.animate-impact-ring {
+  animation: impactRing 0.55s ease-out forwards;
+}
+
+@keyframes floatBob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+.animate-bob {
+  animation: floatBob 2.1s ease-in-out infinite;
+}
+
+@keyframes lungeRight {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  38% {
+    transform: translateX(110px) translateY(-18px) scale(1.16);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes lungeLeft {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  38% {
+    transform: translateX(-110px) translateY(-18px) scale(1.16);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+.animate-lunge-right {
+  animation: lungeRight 0.38s ease-out;
+}
+.animate-lunge-left {
+  animation: lungeLeft 0.38s ease-out;
+}
+
+@keyframes hitShake {
+  0%,
+  100% {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+  20% {
+    transform: translateX(-14px);
+    filter: brightness(2.4) saturate(0.3);
+  }
+  50% {
+    transform: translateX(14px);
+    filter: brightness(1.8);
+  }
+  80% {
+    transform: translateX(-7px);
+    filter: brightness(1);
+  }
+}
+.animate-hit {
+  animation: hitShake 0.36s ease-in-out;
+}
+
+@keyframes arenaShake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-6px, 4px);
+  }
+  50% {
+    transform: translate(6px, -4px);
+  }
+  75% {
+    transform: translate(-4px, -2px);
+  }
+}
+.animate-arena-shake {
+  animation: arenaShake 0.28s ease-in-out;
+}
+
+@keyframes beamShootRight {
+  0% {
+    transform: scaleX(0.1);
+    opacity: 0.95;
+  }
+  65% {
+    transform: scaleX(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+.animate-beam-right {
+  transform-origin: left center;
+  animation: beamShootRight 0.38s ease-out forwards;
+}
+
+@keyframes beamShootLeft {
+  0% {
+    transform: scaleX(0.1);
+    opacity: 0.95;
+  }
+  65% {
+    transform: scaleX(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+.animate-beam-left {
+  transform-origin: right center;
+  animation: beamShootLeft 0.38s ease-out forwards;
+}
+
+@keyframes ballArc {
+  0% {
+    transform: translate(-180px, 120px) scale(0.75) rotate(0deg);
+    opacity: 1;
+  }
+  55% {
+    transform: translate(-30px, -95px) scale(1.12) rotate(320deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1) rotate(680deg);
+    opacity: 1;
+  }
+}
+.animate-ball-arc {
+  animation: ballArc 0.55s cubic-bezier(0.25, 0.75, 0.35, 1) forwards;
+}
+
+@keyframes ballWobble {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-22deg);
+  }
+  75% {
+    transform: rotate(22deg);
+  }
+}
+.animate-ball-wobble {
+  animation: ballWobble 0.45s ease-in-out infinite;
+}
+
+@keyframes popBanner {
+  0% {
+    transform: scale(0.45) rotate(-5deg);
+    opacity: 0;
+  }
+  58% {
+    transform: scale(1.07) rotate(1.5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+.animate-pop-banner {
+  animation: popBanner 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Flying Gold Coins (Cash-Register / Toll / Clash Loss FX!) */
+@keyframes coinFly {
+  0% {
+    transform: translate(0, 0) scale(0.5) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(calc(var(--dx, 0vw) * 0.2), calc(var(--dy, -15vh) * 0.2 - 55px)) scale(1.2) rotate(140deg);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx, 0vw), var(--dy, -20vh)) scale(0.75) rotate(540deg);
+    opacity: 0;
+  }
+}
+.coin-fly {
+  animation: coinFly 0.88s cubic-bezier(0.25, 0.72, 0.35, 1) forwards;
+}
+
+/* Victory / Construction Confetti Drop */
+@keyframes confettiDrop {
+  0% {
+    transform: translateY(-20px) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100vh) rotate(640deg) scale(0.85);
+    opacity: 0;
+  }
+}
+.confetti-drop {
+  animation: confettiDrop 1.55s cubic-bezier(0.2, 0.65, 0.35, 1) forwards;
+}
+
+@keyframes defeatDrop {
+  0% {
+    transform: translateY(-40px) scale(1.15);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(6px) scale(0.96);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(-3px) rotate(-2deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+}
+.animate-defeat-drop {
+  animation: defeatDrop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

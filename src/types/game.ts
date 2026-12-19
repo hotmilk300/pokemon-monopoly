@@ -1,0 +1,325 @@
+export type PokeType =
+  | 'grass'
+  | 'fire'
+  | 'water'
+  | 'elec'
+  | 'psychic'
+  | 'fight'
+  | 'rock'
+  | 'poison'
+  | 'dragon'
+  | 'normal';
+
+export type Tier = 'C' | 'B' | 'A' | 'S' | 'SS';
+
+export type Habitat = 'grassland' | 'forest' | 'cave' | 'water' | 'power' | 'volcano' | 'safari' | 'shrine';
+
+export interface PokemonSpecies {
+  id: number;
+  name: string;
+  type: PokeType;
+  bst: number;
+  hp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  tier: Tier;
+  familyId: number;
+  isBase: boolean;
+  evolvesTo?: number[];
+  evolveLv?: number;
+  habitats: Habitat[];
+  rarity: 0 | 1 | 2 | 3; // 0 common, 1 uncommon, 2 rare, 3 legendary/mythical
+  isLegendary?: boolean;
+  isMythical?: boolean;
+}
+
+export interface OwnedPokemon {
+  uid: string;
+  speciesId: number;
+  familyId: number;
+  level: number;
+  exp: number;
+  hp: number;
+  maxHp: number;
+  friendship: number; // 0-100; <40 vulnerable to Substitute Doll heist
+  equippedItem?: string;
+  isStarter?: boolean;
+  protectedUntilRound?: number;
+  assignedNodeId?: number;
+}
+
+export type TrainerId =
+  | 'ash'
+  | 'red'
+  | 'misty'
+  | 'rocket'
+  | 'cynthia'
+  | 'brock'
+  | 'sabrina'
+  | 'lance';
+
+export interface TrainerDef {
+  id: TrainerId;
+  name: string;
+  title: string;
+  color: string;
+  lightColor: string;
+  partnerId: number;
+  passiveName: string;
+  passiveDesc: string;
+  activeName: string;
+  activeDesc: string;
+  activeCooldown: number;
+  startMoneyDelta: number;
+  startEnergyDelta: number;
+  draftRule: 'standard' | 'rocket' | 'cynthia';
+  portrait: string;
+  aiStyle: 'aggressive' | 'collector' | 'defender' | 'schemer' | 'elite' | 'balanced';
+}
+
+export type NodeType =
+  | 'start'
+  | 'gym'
+  | 'town'
+  | 'wild'
+  | 'safari'
+  | 'center'
+  | 'mart'
+  | 'trade'
+  | 'fortune'
+  | 'shrine'
+  | 'league';
+
+export type BuildingSpriteKey =
+  | 'lab'
+  | 'gym'
+  | 'house'
+  | 'dept'
+  | 'inn'
+  | 'center'
+  | 'mart'
+  | 'safari'
+  | 'trade'
+  | 'fortune'
+  | 'shrine'
+  | 'league';
+
+export interface MapNode {
+  id: number;
+  name: string;
+  region: string;
+  type: NodeType;
+  x: number;
+  y: number;
+  next: number[]; // length 1 = linear, length 2 = strategic fork!
+  building?: BuildingSpriteKey;
+  buildingOffset?: { dx: number; dy: number };
+  gymType?: PokeType;
+  habitat?: Habitat;
+  basePrice?: number;
+  baseToll?: number;
+  baseTax?: number;
+  specialty?: {
+    id: string;
+    name: string;
+    buyPrice: number;
+    sellMultiplier: number;
+    icon: string;
+  };
+  biome: 'meadow' | 'forest' | 'mountain' | 'coast' | 'city' | 'volcano' | 'plateau';
+}
+
+export type GymSpec = 'dojo' | 'hotspring' | 'market';
+
+export interface PropertyState {
+  nodeId: number;
+  ownerId: string | null;
+  level: 1 | 2 | 3;
+  specialization?: GymSpec; // Gym only: dojo (EXP) / hotspring (Heal) / market (Tax/Toll)
+  defenderUids: string[]; // Gyms up to 5; Towns always []
+  shieldEnergy: number; // Gym defense shield energy (⚡)
+  maxShieldEnergy: number;
+  acquiredRound: number;
+}
+
+export type DiceKind = 'poke' | 'great' | 'ultra';
+
+export interface Inventory {
+  pokeBall: number;
+  greatBall: number;
+  ultraBall: number;
+  masterBall: number;
+  razzBerry: number;
+  goldenRazz: number;
+  greatDice: number;
+  ultraDice: number;
+  potion: number;
+  energyDrink: number;
+  substituteDoll: number;
+  smokeBall: number;
+  equipment: Record<string, number>;
+  specialties: Record<string, number>;
+}
+
+export interface PlayerState {
+  id: string;
+  trainerId: TrainerId;
+  name: string;
+  isHuman: boolean;
+  color: string;
+  lightColor: string;
+  money: number;
+  energy: number;
+  maxEnergy: number;
+  nodeId: number;
+  pokemon: OwnedPokemon[];
+  inventory: Inventory;
+  mewClues: number; // 0..3; at 3, visiting Mew Shrine unlocks Mew encounter!
+  hasMew: boolean;
+  bossUnlocked: boolean;
+  activeCooldownLeft: number;
+  bankrupt: boolean;
+  reputation: number;
+  winStreak: number;
+  skipTurn: boolean;
+  freeRollNext: boolean;
+  battleWins: number;
+}
+
+export interface BondDef {
+  id: string;
+  name: string;
+  category: 'type' | 'theme';
+  icon: string;
+  color: string;
+  requiredType?: PokeType;
+  tiers?: { count: number; atkBonus: number; defBonus: number; desc: string }[];
+  familyIds?: number[];
+  minCount?: number;
+  atkBonus?: number;
+  defBonus?: number;
+  energyBonus?: number;
+  desc: string;
+}
+
+export interface ActiveBond {
+  bond: BondDef;
+  currentCount: number;
+  targetCount: number;
+  atkBonus: number;
+  defBonus: number;
+  energyBonus: number;
+  active: boolean;
+  missingFamilyIds: number[];
+}
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  category: 'ball' | 'berry' | 'dice' | 'consumable' | 'equipment' | 'special';
+  price: number;
+  icon: string;
+  shortDesc: string;
+  color: string;
+}
+
+export interface EventCard {
+  id: string;
+  title: string;
+  category: 'luck' | 'rocket' | 'weather' | 'npc' | 'choice' | 'mew' | 'economy' | 'teleport';
+  emoji: string;
+  bgTint: string;
+  description: string;
+  pokemonArtId?: number;
+  choices?: {
+    label: string;
+    sublabel: string;
+    outcome: 'safe' | 'risk' | 'pay' | 'fight';
+  }[];
+  effect: (ctx: {
+    money: number;
+    energy: number;
+    hasPokemon: boolean;
+    isRocket: boolean;
+  }) => {
+    moneyDelta?: number;
+    energyDelta?: number;
+    expAll?: number;
+    healAll?: boolean;
+    grantItem?: keyof Pick<
+      Inventory,
+      'pokeBall' | 'greatBall' | 'ultraBall' | 'razzBerry' | 'goldenRazz' | 'greatDice' | 'ultraDice' | 'substituteDoll' | 'smokeBall' | 'energyDrink'
+    >;
+    grantCount?: number;
+    mewClue?: boolean;
+    teleportNodeId?: number;
+    skipTurn?: boolean;
+    extraRoll?: boolean;
+    summary: string;
+  };
+}
+
+export type BattleMode = 'duel' | 'team' | 'siege' | 'boss' | 'clash';
+
+export interface ActiveBattleContext {
+  mode: BattleMode;
+  attackerId: string;
+  defenderId: string | 'boss';
+  nodeId: number;
+  tollAtStake: number;
+  energyCost: number;
+  gymShieldBefore?: number;
+  attackerTeamUids: string[];
+  defenderPokemon: OwnedPokemon[];
+}
+
+export type ActiveModal =
+  | null
+  | { type: 'fork'; nodeId: number; options: number[]; stepsLeft: number }
+  | { type: 'property'; nodeId: number; justCaptured?: boolean }
+  | { type: 'townToll'; nodeId: number; ownerId: string; toll: number }
+  | { type: 'clashIntro'; opponentId: string; nodeId: number }
+  | { type: 'wild'; nodeId: number; speciesId: number | null; isTraining: boolean; isMew?: boolean }
+  | { type: 'shop'; nodeId: number }
+  | { type: 'trade'; nodeId: number }
+  | { type: 'event'; nodeId: number; card: EventCard }
+  | { type: 'battle'; context: ActiveBattleContext }
+  | { type: 'leagueReview'; round: number; rankings: { playerId: string; score: number; bonus: number }[] }
+  | { type: 'evolution'; playerId: string; fromId: number; toId: number; monName: string }
+  | { type: 'mewShrine'; nodeId: number }
+  | { type: 'bossGate'; nodeId: number }
+  | { type: 'passTurn'; nextPlayerId: string }
+  | { type: 'victory'; winnerId: string; reason: 'bankruptcy' | 'boss' | 'rounds' };
+
+export interface FloatingToast {
+  id: number;
+  text: string;
+  x?: number;
+  y?: number;
+  color?: string;
+}
+
+export interface GameConfig {
+  maxRounds: number; // 0 = endless
+  battleSpeed: 1 | 2;
+  players: { trainerId: TrainerId; isHuman: boolean }[];
+}
+
+export interface GameState {
+  phase: 'setup' | 'draft' | 'playing' | 'finished';
+  config: GameConfig;
+  round: number;
+  turnIndex: number;
+  players: PlayerState[];
+  properties: Record<number, PropertyState>;
+  ownedFamilies: Record<number, string>; // familyId -> playerId
+  usedEventIds: string[];
+  turnPhase: 'ready' | 'rolling' | 'moving' | 'resolving' | 'ended';
+  selectedDice: DiceKind;
+  diceValue: number | null;
+  stepsRemaining: number;
+  modal: ActiveModal;
+  logs: string[];
+  muted: boolean;
+}

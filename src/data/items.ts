@@ -1,0 +1,140 @@
+import { ItemDef } from '../types/game';
+
+export const SHOP_ITEMS: ItemDef[] = [
+  // Poké Balls
+  {
+    id: 'pokeBall',
+    name: '精靈球',
+    category: 'ball',
+    price: 200,
+    icon: './assets/items/poke-ball.png',
+    shortDesc: '標準收服率 ×1.0',
+    color: '#EF4444',
+  },
+  {
+    id: 'greatBall',
+    name: '超級球',
+    category: 'ball',
+    price: 500,
+    icon: './assets/items/great-ball.png',
+    shortDesc: '收服率 ×1.5',
+    color: '#2563EB',
+  },
+  {
+    id: 'ultraBall',
+    name: '高級球',
+    category: 'ball',
+    price: 900,
+    icon: './assets/items/ultra-ball.png',
+    shortDesc: '收服率 ×2.2',
+    color: '#D97706',
+  },
+  // Berries
+  {
+    id: 'razzBerry',
+    name: '紅蔓莓',
+    category: 'berry',
+    price: 250,
+    icon: './assets/items/sitrus-berry.png',
+    shortDesc: '收服率 +18% 且降逃跑',
+    color: '#EC4899',
+  },
+  {
+    id: 'goldenRazz',
+    name: '金色蔓莓',
+    category: 'berry',
+    price: 650,
+    icon: './assets/items/honey.png',
+    shortDesc: '收服率 +35% 幾乎不逃跑',
+    color: '#F59E0B',
+  },
+  // Dice
+  {
+    id: 'greatDice',
+    name: '超級球骰',
+    category: 'dice',
+    price: 350,
+    icon: './assets/items/quick-claw.png',
+    shortDesc: '擲出 1–9 步遠行',
+    color: '#0284C7',
+  },
+  {
+    id: 'ultraDice',
+    name: '高級球骰',
+    category: 'dice',
+    price: 650,
+    icon: './assets/items/choice-band.png',
+    shortDesc: '擲出 1–12 步衝刺',
+    color: '#CA8A04',
+  },
+  // Consumables
+  {
+    id: 'potion',
+    name: '全隊傷藥',
+    category: 'consumable',
+    price: 350,
+    icon: './assets/items/super-potion.png',
+    shortDesc: '回復全隊 60% HP',
+    color: '#10B981',
+  },
+  {
+    id: 'energyDrink',
+    name: '能量飲料 ⚡',
+    category: 'consumable',
+    price: 450,
+    icon: './assets/items/full-restore.png',
+    shortDesc: '立刻補充 +120 ⚡能量',
+    color: '#F59E0B',
+  },
+  // Special Monopoly items
+  {
+    id: 'substituteDoll',
+    name: '替身娃娃',
+    category: 'special',
+    price: 900,
+    icon: './assets/items/poke-doll.png',
+    shortDesc: '交換中心偷換對手低親密寶可夢！',
+    color: '#8B5CF6',
+  },
+  {
+    id: 'smokeBall',
+    name: '煙霧彈',
+    category: 'special',
+    price: 550,
+    icon: './assets/items/smoke-ball.png',
+    shortDesc: '踩敵道館免付過路費直接撤退',
+    color: '#64748B',
+  },
+  // Equipment
+  {
+    id: 'expertBelt',
+    name: '專家腰帶',
+    category: 'equipment',
+    price: 900,
+    icon: './assets/items/expert-belt.png',
+    shortDesc: '裝備：攻擊 +15%，弱點傷害再 +20%',
+    color: '#DC2626',
+  },
+  {
+    id: 'sootheBell',
+    name: '安撫之鈴',
+    category: 'equipment',
+    price: 800,
+    icon: './assets/items/soothe-bell.png',
+    shortDesc: '裝備：免疫替身娃娃偷換，防禦 +12%',
+    color: '#EAB308',
+  },
+  {
+    id: 'expShare',
+    name: '學習裝置',
+    category: 'equipment',
+    price: 1100,
+    icon: './assets/items/exp-share.png',
+    shortDesc: '裝備：全隊經驗值獲取 +35%',
+    color: '#0EA5E9',
+  },
+];
+
+export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(
+  SHOP_ITEMS.map((i) => [i.id, i]),
+);
