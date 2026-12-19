@@ -9,7 +9,7 @@ interface MangaEventSplashProps {
 
 export const MangaEventSplash: React.FC<MangaEventSplashProps> = ({ splash, onDismiss }) => {
   useEffect(() => {
-    const ms = splash.autoCloseMs ?? 1500;
+    const ms = splash.autoCloseMs ?? 2000;
     const t = window.setTimeout(onDismiss, ms);
     return () => window.clearTimeout(t);
   }, [splash.id, splash.autoCloseMs, onDismiss]);
@@ -27,6 +27,11 @@ export const MangaEventSplash: React.FC<MangaEventSplashProps> = ({ splash, onDi
             alt=""
             className={`h-full w-full object-cover ${splash.isSkillCutIn ? 'scale-108 brightness-95' : ''}`}
           />
+
+          {/* Subtle Click-to-Skip Hint */}
+          <div className="pointer-events-none absolute right-3 top-2.5 z-30 rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-black text-white/90">
+            點擊跳過 ▸
+          </div>
 
           {splash.isSkillCutIn ? (
             <>

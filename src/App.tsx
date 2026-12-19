@@ -198,6 +198,7 @@ export default function App() {
   const aiTimerRef = useRef<number | null>(null);
   const beatTimerRef = useRef<number | null>(null);
   const splashTimerRef = useRef<number | null>(null);
+  const pendingAfterSplashRef = useRef<(() => void) | null>(null);
   const burstIdRef = useRef(1);
   const splashIdRef = useRef(1);
 
@@ -224,6 +225,17 @@ export default function App() {
     },
     [],
   );
+
+  // Dismiss splash & IMMEDIATELY fire any queued post-splash step (clicking skips both splash AND wait!)
+  const handleDismissSplash = useCallback(() => {
+    setEventSplash(null);
+    const nextStep = pendingAfterSplashRef.current;
+    if (nextStep) {
+      pendingAfterSplashRef.current = null;
+      if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
+      beatTimerRef.current = window.setTimeout(() => nextStep(), 140);
+    }
+  }, []);
 
   // Preload & GPU-decode all core map, building, trainer, and manga event images on startup!
   useEffect(() => {
@@ -322,7 +334,7 @@ export default function App() {
         trainerPortrait: overrides?.trainerPortrait,
         pokemonId,
         isSkillCutIn: overrides?.isSkillCutIn,
-        autoCloseMs: overrides?.autoCloseMs ?? 820,
+        autoCloseMs: overrides?.autoCloseMs ?? 2000,
       });
     },
     [showSplash],
@@ -512,9 +524,10 @@ export default function App() {
           pokemonId: 143,
           trainerPortrait: TRAINER_BY_ID[incoming.trainerId].portrait,
           accent: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+          autoCloseMs: 2000,
         });
         setState(next);
-        window.setTimeout(() => advanceTurn(next), 1150);
+        pendingAfterSplashRef.current = () => advanceTurn(next);
         return;
       }
 
@@ -564,18 +577,30 @@ export default function App() {
       setState(next);
 
       if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
-      if (opts?.banner) {
-        const sDelay = opts.splashDelayMs ?? 220;
-        splashTimerRef.current = window.setTimeout(() => {
-          flashBanner(opts.banner!, opts.splash);
-        }, sDelay);
-      }
-
       if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
-      const totalWait = opts?.delayMs ?? (opts?.banner ? 1180 : 520);
-      beatTimerRef.current = window.setTimeout(() => {
-        advanceTurn(next, Boolean(opts?.extraRoll));
-      }, totalWait);
+
+      if (opts?.banner) {
+        const sDelay = opts.splashDelayMs ?? 240;
+        const doneStep = () => advanceTurn(next, Boolean(opts?.extraRoll));
+        pendingAfterSplashRef.current = doneStep;
+        splashTimerRef.current = window.setTimeout(() => {
+          flashBanner(opts.banner!, { autoCloseMs: 2000, ...opts.splash });
+        }, sDelay);
+        // Safety fallback in case splash never opens
+        beatTimerRef.current = window.setTimeout(() => {
+          if (pendingAfterSplashRef.current === doneStep) {
+            pendingAfterSplashRef.current = null;
+            setEventSplash(null);
+            doneStep();
+          }
+        }, sDelay + 2350);
+      } else {
+        pendingAfterSplashRef.current = null;
+        const totalWait = opts?.delayMs ?? 520;
+        beatTimerRef.current = window.setTimeout(() => {
+          advanceTurn(next, Boolean(opts?.extraRoll));
+        }, totalWait);
+      }
     },
     [advanceTurn, flashBanner],
   );
@@ -623,13 +648,10 @@ export default function App() {
           winner.battleWins += 1;
           loser.nodeId = findUnoccupiedBackNode(next.players, nodeId, loser.id);
           triggerCoins(-fine, loserIdx, winnerIdx, `⚔️ -₽${fine}`);
-          flashBanner(`⚔️ 狹路相逢！${winner.name} 擊退 ${loser.name} 搶走 ₽${fine}！`);
+          flashBanner(`⚔️ 狹路相逢！${winner.name} 擊退 ${loser.name} 搶走 ₽${fine}！`, { autoCloseMs: 2000 });
           setState(next);
           const finalNodeId = player.nodeId;
-          if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
-          beatTimerRef.current = window.setTimeout(() => {
-            resolveLanding(next, finalNodeId, true);
-          }, 1150);
+          pendingAfterSplashRef.current = () => resolveLanding(next, finalNodeId, true);
           return;
         }
       }
@@ -756,18 +778,22 @@ export default function App() {
                 owner.money += fine;
                 triggerCoins(-fine, next.turnIndex, ownerIdx);
                 next.logs.unshift(`💥 ${player.name} 挑戰【${node.name}】落敗，付給 ${owner.name} ₽${fine}！`);
-                flashBanner(`💥 ${player.name} 挑戰落敗，付過路費 ₽${fine}！`);
+                finishTurnWithBeat(next, { banner: `💥 ${player.name} 挑戰落敗，付過路費 ₽${fine}！` });
+                return;
               }
+              setState(next);
+              pendingAfterSplashRef.current = () => advanceTurn(next);
+              return;
             } else {
               player.money -= toll;
               owner.money += toll;
               triggerCoins(-toll, next.turnIndex, ownerIdx);
               next.logs.unshift(`💰 ${player.name} 付給 ${owner.name} 過路費 ₽${toll}。`);
-              flashBanner(`💰 ${player.name} 付了過路費 ₽${toll}`);
+              finishTurnWithBeat(next, { banner: `💰 ${player.name} 付了過路費 ₽${toll}` });
+              return;
             }
           }
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1250);
+          finishTurnWithBeat(next, { delayMs: 520 });
           return;
         }
 
@@ -856,11 +882,12 @@ export default function App() {
             const { evolved } = applyRareCandy(strongest);
             if (evolved) registerSpecies(next, evolved.toId, player.id);
             triggerCoins(-1500, next.turnIndex);
-            flashBanner(
-              evolved
+            finishTurnWithBeat(next, {
+              banner: evolved
                 ? `🍬 ${player.name} 買了神奇糖果，【${evolved.monName}】進化了！`
                 : `🍬 ${player.name} 在商店買了神奇糖果強化夥伴！`,
-            );
+            });
+            return;
           } else if (player.money >= 2200 && unequipped) {
             // Buy & equip an RPG combat item!
             const eqChoices = [
@@ -873,16 +900,17 @@ export default function App() {
             player.money -= pick.price;
             unequipped.equippedItem = pick.id;
             triggerCoins(-pick.price, next.turnIndex);
-            flashBanner(`⚔️ ${player.name} 買了【${pick.name}】裝備給夥伴！`);
+            finishTurnWithBeat(next, { banner: `⚔️ ${player.name} 買了【${pick.name}】裝備給夥伴！` });
+            return;
           } else if (player.money >= 900) {
             player.money -= 500;
             player.inventory.greatBall += 1;
             player.inventory.pokeBall += 2;
             triggerCoins(-500, next.turnIndex);
-            flashBanner(`🛒 ${player.name} 在友好商店補給了精靈球！`);
+            finishTurnWithBeat(next, { banner: `🛒 ${player.name} 在友好商店補給了精靈球！` });
+            return;
           }
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1350);
+          finishTurnWithBeat(next, { delayMs: 520 });
           return;
         }
 
@@ -895,13 +923,14 @@ export default function App() {
               registerSpecies(next, 151, player.id);
               player.pokemon.push(createOwnedPokemon(151, 14, { friendship: 90, round: next.round }));
               next.logs.unshift(`✨ 驚報！${player.name} 在遺跡神殿收服了傳說幻獸【夢幻】！！`);
-              flashBanner(`✨ ${player.name} 收服了幻獸【夢幻】！！`);
+              finishTurnWithBeat(next, { banner: `✨ ${player.name} 收服了幻獸【夢幻】！！` });
+              return;
             } else {
-              flashBanner(`✨ ${player.name} 在夢幻神殿找到線索 (${player.mewClues}/3)！`);
+              finishTurnWithBeat(next, { banner: `✨ ${player.name} 在夢幻神殿找到線索 (${player.mewClues}/3)！` });
+              return;
             }
           }
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1500);
+          finishTurnWithBeat(next, { delayMs: 520 });
           return;
         }
 
@@ -965,20 +994,17 @@ export default function App() {
               setState(next);
               return;
             } else {
-              flashBanner(`👑 ${player.name} 挑戰終極魔王惜敗！`);
+              finishTurnWithBeat(next, { banner: `👑 ${player.name} 挑戰終極魔王惜敗！` });
+              return;
             }
           } else {
-            flashBanner(`👑 ${player.name} 抵達石英高原獲得聯盟加碼 ₽1,000！`);
+            finishTurnWithBeat(next, { banner: `👑 ${player.name} 抵達石英高原獲得聯盟加碼 ₽1,000！` });
+            return;
           }
-          setState(next);
-          window.setTimeout(() => advanceTurn(next), 1500);
-          return;
         }
 
         // Trade center or fallback for AI
-        flashBanner(`🔄 ${player.name} 路過【${node.name}】`);
-        setState(next);
-        window.setTimeout(() => advanceTurn(next), 750);
+        finishTurnWithBeat(next, { banner: `🔄 ${player.name} 路過【${node.name}】` });
         return;
       }
 
@@ -1095,10 +1121,10 @@ export default function App() {
               subBadge: `${pl.name} 強制停步！`,
               accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
               trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
-              autoCloseMs: 1000,
+              autoCloseMs: 2000,
             });
             setState(next);
-            window.setTimeout(() => advanceTurn(next), 1120);
+            pendingAfterSplashRef.current = () => advanceTurn(next);
             return;
           }
 
@@ -1318,7 +1344,7 @@ export default function App() {
       trainerPortrait: def.portrait,
       pokemonId: def.partnerId,
       isSkillCutIn: true,
-      autoCloseMs: pl.isHuman ? 1150 : 900,
+      autoCloseMs: 2000,
     });
     setState(next);
   }, [state, showSplash, triggerCoins]);
@@ -1432,11 +1458,11 @@ export default function App() {
       {/* FLYING GOLD COINS + CONFETTI VFX OVERLAY */}
       <FxOverlay bursts={coinBursts} confettiKey={confettiKey} />
 
-      {/* HAND-DRAWN MANGA EVENT SPLASH POPUP (Zero Prose!) */}
+      {/* HAND-DRAWN MANGA EVENT SPLASH POPUP (2.0s Dwell + Click Anywhere to Skip Immediately!) */}
       {eventSplash && (
         <MangaEventSplash
           splash={eventSplash}
-          onDismiss={() => setEventSplash(null)}
+          onDismiss={handleDismissSplash}
         />
       )}
 
@@ -2893,15 +2919,13 @@ export default function App() {
               if (winner.isHuman) triggerConfetti();
 
               const clashMsg = `⚔️ ${winner.name} 單挑獲勝！搶走 ₽${fine} 並擊退 ${loser.name}！`;
-              if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
-              splashTimerRef.current = window.setTimeout(() => flashBanner(clashMsg), 220);
-
-              // After clash splash settles, rolling player (atk) still triggers the tile effect of their final resting tile!
               const rollerFinalNodeId = atk.nodeId;
-              if (beatTimerRef.current) window.clearTimeout(beatTimerRef.current);
-              beatTimerRef.current = window.setTimeout(() => {
-                resolveLanding(next, rollerFinalNodeId, true);
-              }, 1180);
+              pendingAfterSplashRef.current = () => resolveLanding(next, rollerFinalNodeId, true);
+              if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
+              splashTimerRef.current = window.setTimeout(
+                () => flashBanner(clashMsg, { autoCloseMs: 2000 }),
+                220,
+              );
               return;
             }
 
@@ -3059,9 +3083,10 @@ export default function App() {
                       pokemonId: 143,
                       trainerPortrait: TRAINER_BY_ID[incoming.trainerId].portrait,
                       accent: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+                      autoCloseMs: 2000,
                     });
                     setState(next);
-                    window.setTimeout(() => advanceTurn(next), 1500);
+                    pendingAfterSplashRef.current = () => advanceTurn(next);
                   } else {
                     next.turnPhase = 'ready';
                     setState(next);
@@ -3233,7 +3258,7 @@ export default function App() {
                 subBadge: `${POKEMON_BY_ID[mon.speciesId].name} 升級成功`,
                 accent: 'linear-gradient(135deg, #0ea5e9, #8b5cf6)',
                 pokemonId: mon.speciesId,
-                autoCloseMs: 950,
+                autoCloseMs: 2000,
               });
             }
             setState(next);
@@ -3252,7 +3277,7 @@ export default function App() {
               subBadge: '下場攻館炸碎 50% 護盾',
               accent: 'linear-gradient(135deg, #dc2626, #f59e0b)',
               trainerPortrait: TRAINER_BY_ID[pl.trainerId].portrait,
-              autoCloseMs: 950,
+              autoCloseMs: 2000,
             });
             setState(next);
           }}
@@ -3273,7 +3298,7 @@ export default function App() {
               badge: `🛡️ 固守結界！`,
               subBadge: `${NODE_BY_ID[nodeId].name} 滿盾滿血`,
               accent: 'linear-gradient(135deg, #0284c7, #0ea5e9)',
-              autoCloseMs: 950,
+              autoCloseMs: 2000,
             });
             setState(next);
           }}
@@ -3295,7 +3320,7 @@ export default function App() {
               subBadge: NODE_BY_ID[targetId].name,
               trainerPortrait: undefined,
               accent: 'linear-gradient(135deg, #ea580c, #dc2626)',
-              autoCloseMs: 950,
+              autoCloseMs: 2000,
             });
             setState(next);
           }}
@@ -3324,7 +3349,7 @@ export default function App() {
               subBadge: `${tgt.name} 的 ${POKEMON_BY_ID[mon.speciesId].name} ❤️ -25`,
               pokemonId: mon.speciesId,
               accent: 'linear-gradient(135deg, #16a34a, #0d9488)',
-              autoCloseMs: 950,
+              autoCloseMs: 2000,
             });
             setState(next);
           }}
