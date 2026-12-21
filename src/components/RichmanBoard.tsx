@@ -236,9 +236,14 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
       ctx.translate(-cam.x, -cam.y);
 
       // 1. Hand-Painted Kanto Scenic Island Backdrop!
-      const bg = getActiveMap().id === 'johto' ? imgs.backdrop_johto : imgs.backdrop;
+      const isKanto = getActiveMap().id !== 'johto';
+      const bg = isKanto ? imgs.backdrop : imgs.backdrop_johto;
       if (bg && bg.complete && bg.naturalWidth > 0) {
+        ctx.save();
+        if (isKanto) ctx.filter = 'saturate(0.78) brightness(1.05) contrast(0.94)';
         ctx.drawImage(bg, 0, 0, BOARD_W, BOARD_H);
+        ctx.restore();
+        if (isKanto) { ctx.fillStyle='rgba(246,241,231,0.16)'; ctx.fillRect(0,0,BOARD_W,BOARD_H); }
       }
 
       // 2. Clean Richman-4 Road Ribbon connecting consecutive tiles + Plot Link Connectors!
@@ -260,9 +265,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
           }
         }
       };
-      strokeRoad(68, 'rgba(59, 53, 50, 0.34)');
-      strokeRoad(58, '#DDD0B6');
-      strokeRoad(46, '#F4ECE0');
+      if (isKanto) { strokeRoad(44,'rgba(59,53,50,0.20)'); strokeRoad(38,'#E7DCC4'); strokeRoad(30,'#F7F0DF'); } else { strokeRoad(68, 'rgba(59, 53, 50, 0.34)'); strokeRoad(58, '#DDD0B6'); strokeRoad(46, '#F4ECE0'); }
 
       // Subtle stone walkway linking each road tile to its adjacent City/Gym Plot
       ctx.lineWidth = 22;
@@ -288,8 +291,8 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         const isCurrent = activePlayer && activePlayer.nodeId === n.id;
         const isFork = forkSet?.has(n.id);
 
-        const tw = 64;
-        const th = 46;
+        const tw = isKanto ? 58 : 64;
+        const th = isKanto ? 38 : 46;
 
         // Soft drop shadow
         ctx.fillStyle = 'rgba(30, 42, 18, 0.35)';
@@ -314,7 +317,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         }
 
         // Tile 3D lower rim
-        ctx.fillStyle = owner ? owner.color : '#5B4326';
+        ctx.fillStyle = owner ? owner.color : isKanto ? '#CBBFA6' : '#5B4326';
         ctx.beginPath();
         ctx.roundRect(n.x - tw / 2, n.y - th / 2 + 3, tw, th, 13);
         ctx.fill();
@@ -326,7 +329,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         ctx.fill();
 
         // Tile inner color face
-        ctx.fillStyle = pal.bg;
+        ctx.fillStyle = isKanto ? '#FAF6EE' : pal.bg;
         ctx.beginPath();
         ctx.roundRect(n.x - tw / 2 + 4, n.y - th / 2 + 4, tw - 8, th - 8, 9);
         ctx.fill();
@@ -338,7 +341,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
         ctx.fill();
 
         // Crisp readable tile tag (or level stars if owned)
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = isKanto ? pal.bg : '#FFFFFF';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (n.type === 'fortune') {
@@ -346,7 +349,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
           ctx.fillText('?', n.x, n.y + 1);
         } else if (owner && prop) {
           ctx.font = '900 14px sans-serif';
-          ctx.fillStyle = '#FEF08A';
+          ctx.fillStyle = isKanto ? '#B8894A' : '#FEF08A';
           ctx.fillText('★'.repeat(prop.level), n.x, n.y + 1);
         } else {
           ctx.font = '900 13px "Noto Sans TC", sans-serif';
@@ -384,8 +387,8 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
 
       for (const n of KANTO_NODES) {
         if (!n.plotPos) continue;
-        const px = n.plotPos.x;
-        const py = n.plotPos.y;
+        const px = isKanto ? n.x + (n.plotPos.x - n.x) * 0.62 : n.plotPos.x;
+        const py = isKanto ? n.y + (n.plotPos.y - n.y) * 0.62 : n.plotPos.y;
         const prop = st.properties[n.id];
         const owner = prop?.ownerId ? st.players.find((p) => p.id === prop.ownerId) : null;
         const burst = upgradeBurstRef.current[n.id];
@@ -836,7 +839,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
             const lbl = n.name;
             ctx.font = '900 14px "Noto Sans TC", sans-serif';
             const lw = ctx.measureText(lbl).width + 18;
-            ctx.fillStyle = owner ? owner.color : 'rgba(69, 39, 18, 0.9)';
+            ctx.fillStyle = owner ? owner.color : isKanto ? 'rgba(250,246,238,0.92)' : 'rgba(69, 39, 18, 0.9)';
             ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
@@ -903,7 +906,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
             // Foot contact shadow (scaled up ~1.45×!)
             ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
             ctx.beginPath();
-            ctx.ellipse(tx, ty + 6, 26, 11, 0, 0, Math.PI * 2);
+            ctx.ellipse(tx - (isKanto?14:0), ty + 6, isKanto?42:26, isKanto?13:11, 0, 0, Math.PI * 2);
             ctx.fill();
 
             // Accompanying Partner Pokémon trotting beside trainer (~1.4× larger!)
@@ -919,9 +922,9 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
               if (pImg && pImg.complete && pImg.naturalWidth > 0) {
                 const pBob = Math.abs(Math.sin(now * 0.007 + idx)) * 6;
                 ctx.save();
-                ctx.translate(tx - facing * 42, ty - 26 - hop * 0.65 - pBob);
+                ctx.translate(tx - facing * (isKanto?36:42), ty - (isKanto?20:26) - hop * 0.65 - pBob);
                 ctx.scale(facing, 1);
-                ctx.drawImage(pImg, -31, -31, 62, 62);
+                const ps = isKanto ? 50 : 62; ctx.drawImage(pImg, -ps/2, -ps/2, ps, ps);
                 ctx.restore();
               }
             }
@@ -929,7 +932,7 @@ export const RichmanBoard: React.FC<RichmanBoardProps> = ({
             // Full-Body Chibi Trainer Sprite (~1.45× larger for crisp visibility!)
             const cImg = imgs[`chibi_${pl.trainerId}`];
             if (cImg && cImg.complete && cImg.naturalWidth > 0) {
-              const h = 108;
+              const h = isKanto ? 94 : 108;
               const w = h * (cImg.naturalWidth / cImg.naturalHeight);
               ctx.save();
               ctx.translate(tx, ty + 6 - hop - idleBob);
